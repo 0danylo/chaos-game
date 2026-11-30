@@ -43,3 +43,20 @@ all 50 pictures identical, original 65.0s total, optimized 1.02s (64x faster).
 At the full settings in `../main.py` (3950 px, 20M points), checked on fractals 0, 14 and 36:
 all identical, original 17-30s each, optimized 0.4-0.6s each (31-73x faster).
 Those images are not saved here because each one is several MB.
+
+## Website
+
+`web/index.html` is a page for trying out the rule sets in the browser. Open it directly, no server needed.
+
+- **Rule sets:** Polygon (any vertex), Avoid circle, and Block vertices. Block vertices covers all the
+  restricted rules in `../fractals.py`: pick which steps from the last vertex are blocked, how many
+  same picks in a row it takes before the rule applies, and whether blocked picks still count as the
+  last pick (how `restricted_fractal_2` works).
+- **Shared settings:** sides, extra vertices (edge midpoints, center), and jump. Carpet and Vicsek
+  are a square with midpoints or a center.
+- **Presets:** all 50 fractals from `main.py`.
+- **Drawing:** points, resolution, color by vertex, brightness scaling (log, linear, or like `main.py`),
+  and random seed.
+
+The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
+In my tests, 2 million points took about 0.12 seconds.
