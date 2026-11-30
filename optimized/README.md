@@ -39,3 +39,7 @@ all pairs in one image.
 
 Results already in this folder (950 px, 1M points, the settings of `../images`):
 all 50 pictures identical, original 65.0s total, optimized 1.02s (64x faster).
+
+At the full settings in `../main.py` (3950 px, 20M points), checked on fractals 0, 14 and 36:
+all identical, original 17-30s each, optimized 0.4-0.6s each (31-73x faster).
+Those images are not saved here because each one is several MB.
