@@ -1,0 +1,4 @@
+numpy
+numba
+pillow
+pygame  # only needed by compare.py, to run the original code
