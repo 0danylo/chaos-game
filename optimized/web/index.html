@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Chaos Game Explorer</title>
+<meta name="description" content="Draw fractals with the chaos game: pick a vertex at random, move part of the way toward it, leave a dot, repeat. Try the examples, change the rules, and zoom in.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230c0e11'/%3E%3Cpath fill='%237db5d0' d='M8 2l1.5 2.6h-3zM6.5 4.6L8 7.2H5zM9.5 4.6L11 7.2H8zM5 7.2l1.5 2.6h-3zM11 7.2l1.5 2.6h-3zM3.5 9.8L5 12.4H2zM6.5 9.8L8 12.4H5zM9.5 9.8L11 12.4H8zM12.5 9.8L14 12.4h-3z'/%3E%3C/svg%3E">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -139,15 +141,46 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
   position: relative;
   width: min(100cqw, 100cqh); aspect-ratio: 1; max-width: 100%;
   background: var(--stage); border-radius: 4px; overflow: hidden;
+  /* the plot takes drags, pinches and the wheel for zooming */
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
 }
+.square.dragging { cursor: grabbing; }
 .square canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zoom-reset {
+  position: absolute; top: 8px; right: 8px;
+  font: 500 12.5px var(--sans); padding: 5px 9px; cursor: pointer;
+  background: rgba(12, 14, 17, 0.8); color: #e2e5e9;
+  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 4px;
+}
+.zoom-reset:hover { border-color: rgba(255, 255, 255, 0.45); }
 .status {
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .status .warn { color: var(--warn); }
 .foot { font-size: 12px; color: var(--muted); margin: 0; }
+.foot a, .lede a { color: var(--accent); }
 code { font-family: var(--mono); font-size: 12.5px; }
+
+.gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.gallery.collapsed .thumb:nth-child(n + 19) { display: none; }
+.thumb {
+  display: block; padding: 0; aspect-ratio: 1; cursor: pointer; overflow: hidden;
+  background: var(--stage); border: 2px solid transparent; border-radius: 4px;
+}
+.thumb canvas { display: block; width: 100%; height: 100%; }
+.thumb:hover { border-color: var(--muted); }
+.thumb[aria-pressed="true"] { border-color: var(--accent); }
+.gallery-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.example-name { margin: 0; font-size: 13px; }
+.linkish {
+  font: 500 12.5px var(--sans); color: var(--accent); background: none; border: 0; padding: 0;
+  cursor: pointer; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px;
+}
+.save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+details > summary { cursor: pointer; font-weight: 500; }
+details[open] > summary { margin-bottom: 10px; }
+details > div { display: flex; flex-direction: column; gap: 10px; }
 
 @media (max-width: 760px) {
   html, body { height: auto; }
@@ -172,21 +205,23 @@ code { font-family: var(--mono); font-size: 12.5px; }
   <aside class="panel">
     <header>
       <h1>Chaos game explorer</h1>
-      <p class="lede">Pick a vertex at random, move part of the way to it, plot a dot, repeat. The rule set decides which picks are allowed.</p>
+      <p class="lede">Pick a vertex (corner) of a shape at random, move part of the way toward it, and leave a dot. Repeat a few million times and a fractal appears.</p>
+      <p class="lede">Start from an example, then change the rules below. Scroll or pinch on the picture to zoom in.</p>
     </header>
 
     <section>
-      <div class="field">
-        <label for="preset">Start from a saved fractal</label>
-        <select id="preset"></select>
-        <span class="hint">The 50 fractals listed in <code>main.py</code>.</span>
+      <h2>Examples</h2>
+      <div class="gallery collapsed" id="gallery" role="group" aria-label="Examples"></div>
+      <div class="gallery-foot">
+        <p class="example-name" id="example-name"></p>
+        <button class="linkish" id="more-examples" type="button" aria-expanded="false">Show all</button>
       </div>
     </section>
 
     <section>
       <h2>Rule set</h2>
       <div class="segmented" role="radiogroup" aria-label="Rule set">
-        <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Polygon</label>
+        <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Any vertex</label>
         <input type="radio" name="rule" id="rule-circle" value="circle"><label for="rule-circle">Avoid circle</label>
         <input type="radio" name="rule" id="rule-restrict" value="restrict"><label for="rule-restrict">Block vertices</label>
       </div>
@@ -252,53 +287,76 @@ code { font-family: var(--mono); font-size: 12.5px; }
           </select>
         </div>
         <div class="field">
-          <label for="res">Resolution</label>
-          <select id="res">
-            <option value="600">600 px</option>
-            <option value="800">800 px</option>
-            <option value="1000">1000 px</option>
-            <option value="1500">1500 px</option>
-            <option value="2000">2000 px</option>
-          </select>
-        </div>
-      </div>
-      <div class="row">
-        <div class="field">
           <label for="color">Color</label>
           <select id="color">
             <option value="white">White</option>
             <option value="vertex">By vertex</option>
           </select>
         </div>
-        <div class="field">
-          <label for="scale">Brightness</label>
-          <select id="scale">
-            <option value="log">Log</option>
-            <option value="linear">Linear</option>
-            <option value="original">Like main.py</option>
-          </select>
-        </div>
-      </div>
-      <div class="field">
-        <label for="exposure">Exposure <span class="readout" id="exposure-out"></span></label>
-        <input type="range" id="exposure" min="0.25" max="6" step="0.05">
-      </div>
-      <div class="field">
-        <label for="seed">Random seed</label>
-        <div class="seed"><input type="number" id="seed" min="0" step="1"><button class="btn" id="reseed" type="button">New seed</button></div>
       </div>
       <label class="check"><input type="checkbox" id="labels"> Show vertex numbers</label>
-      <button class="btn" id="save" type="button" hidden>Save PNG</button>
+      <div class="field">
+        <span class="label">Zoom <span class="readout" id="zoom-out">×1</span></span>
+        <span class="hint" id="zoom-hint">Scroll or pinch on the picture to zoom, drag to move, double-click to zoom in. When you stop, it redraws only what is in view. Zoomed in, Points counts the points that land in view.</span>
+      </div>
+      <div class="field" id="save-field" hidden>
+        <label for="save-size">Save image</label>
+        <div class="save">
+          <select id="save-size">
+            <option value="2000">2000 × 2000 px</option>
+            <option value="4000" selected>4000 × 4000 px</option>
+            <option value="6000">6000 × 6000 px</option>
+          </select>
+          <button class="btn" id="save" type="button">Save PNG</button>
+        </div>
+        <span class="hint" id="save-hint">Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.</span>
+      </div>
+      <details>
+        <summary>More options</summary>
+        <div>
+          <div class="row">
+            <div class="field">
+              <label for="res">Screen resolution</label>
+              <select id="res">
+                <option value="600">600 px</option>
+                <option value="800">800 px</option>
+                <option value="1000">1000 px</option>
+                <option value="1500">1500 px</option>
+                <option value="2000">2000 px</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="scale">Brightness</label>
+              <select id="scale">
+                <option value="log">Log</option>
+                <option value="linear">Linear</option>
+                <option value="original">Clipped</option>
+              </select>
+            </div>
+          </div>
+          <span class="hint">Log shows faint detail. Linear shows where points pile up. Clipped makes any pixel hit 255 times or more full white.</span>
+          <div class="field">
+            <label for="exposure">Exposure <span class="readout" id="exposure-out"></span></label>
+            <input type="range" id="exposure" min="0.25" max="6" step="0.05">
+          </div>
+          <div class="field">
+            <label for="seed">Random seed</label>
+            <div class="seed"><input type="number" id="seed" min="0" step="1"><button class="btn" id="reseed" type="button">New seed</button></div>
+            <span class="hint">The same seed and settings always draw the same picture.</span>
+          </div>
+        </div>
+      </details>
     </section>
 
-    <p class="foot">"Like main.py" caps each pixel at 255 hits, then scales the brightest to white, the same as <code>normalize_brightness</code>. Circle presets use the 950 px size the saved images were made with.</p>
+    <p class="foot"><a href="https://github.com/0danylo/chaos-game">Source code on GitHub</a></p>
   </aside>
 
   <main class="stage">
     <div class="plot">
-      <div class="square">
+      <div class="square" id="square" tabindex="0" role="group" aria-label="Fractal view. Plus and minus zoom, arrow keys move, 0 resets." aria-describedby="zoom-hint">
         <canvas id="plot" aria-label="Fractal"></canvas>
         <canvas id="overlay" aria-hidden="true"></canvas>
+        <button class="zoom-reset" id="zoom-reset" type="button" hidden>Reset zoom</button>
       </div>
     </div>
     <div class="status" id="status" data-state="idle"><span id="status-l">Starting</span><span id="status-r"></span></div>
@@ -321,8 +379,10 @@ const yieldNow = (() => {
 
 self.onmessage = (e) => {
   const m = e.data;
-  disp = m.display;
-  if (m.type === "render") { latest = m.id; render(m); }
+  if (m.display) disp = m.display;
+  // a failure (like running out of memory for a big image) goes back to the page
+  if (m.type === "render") { latest = m.id; render(m).catch((err) => postMessage({ id: m.id, error: String(err) })); }
+  else if (m.type === "stop") { latest = 0; if (buf) buf.running = false; }
   else if (m.type === "display" && buf && !buf.running) post(buf, true);
 };
 
@@ -353,7 +413,10 @@ function setup(m) {
   for (const d of m.blocked) forb[d] = 1;
   const n = Math.max(1, m.nsame | 0);
   Object.assign(buf, {
-    id: m.id, running: true, drawn: 0, tries: 0, start: performance.now(), ms: 0, stuck: false,
+    id: m.id, running: true, drawn: 0, moves: 0, tries: 0, start: performance.now(), ms: 0, stuck: false, capped: false,
+    limitMs: m.limitMs, emptyMoves: m.emptyMoves, quiet: !!m.quiet,
+    // the view, as the top-left corner and a scale from canvas units to output pixels
+    x0: m.view.x * W, y0: m.view.y * W, scale: 1 / m.view.s,
     target: m.points, verts: m.verts, V, jump: m.jump, forb, n,
     rule: m.rule === "circle" ? 1 : m.rule === "restrict" ? 2 : 0,
     raw: !!m.raw, hist: new Int32Array(n), rawHist: new Int32Array(n),
@@ -361,41 +424,186 @@ function setup(m) {
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
     px: m.verts[0], py: m.verts[1], rng: seedRng(m.seed), burn: 64,
     allBlocked: m.rule === "restrict" && forb.every(x => x === 1),
+    u: 0, run: n,   // the history starts as n zeros
   });
+  buf.lists = buf.allBlocked ? null : buildLists(buf, m);
 }
 
-// Runs the chaos game until `want` more points are drawn or too many picks are skipped.
-function step(B, want) {
-  const { count, cr, cg, cb, verts, V, jump, rule, forb, n, hist, rawHist, raw, cx, cy, r2, W, colR, colG, colB } = B;
+// Zoomed in, most points of the plain chaos game land outside the view. Polygon and Block
+// vertices only ever move toward a vertex, so the point after the next L moves is
+// r^L * q + c_w, where q is the point now and w is the list of those L picks. buildLists
+// keeps the lists whose copy of the whole shape touches the view. Each step of the chain
+// then plots one of them, chosen with the probability the rule gives it from the chain's
+// current state. That gives the same picture as the plain method, but nearly every point
+// lands in view however far in it zooms.
+// Returns null where this does not apply (no zoom, Avoid circle, blocked picks counted
+// with a history longer than 1) or does not help, and { empty: true } when nothing can
+// land in view.
+function buildLists(B, m) {
+  const { verts, V, W, n, forb } = B;
+  const raw = m.rule === "restrict" && m.raw;
+  if (m.view.s >= 1 || m.rule === "circle" || (raw && n > 1)) return null;
+  const r = 1 - 1 / m.jump;
+  let hx0 = Infinity, hx1 = -Infinity, hy0 = Infinity, hy1 = -Infinity;
+  for (let j = 0; j < V; j++) {
+    const x = verts[2 * j], y = verts[2 * j + 1];
+    hx0 = Math.min(hx0, x); hx1 = Math.max(hx1, x); hy0 = Math.min(hy0, y); hy1 = Math.max(hy1, y);
+  }
+  const vs = m.view.s * W, vx0 = B.x0, vy0 = B.y0, vx1 = vx0 + vs, vy1 = vy0 + vs;
+  const restrict = m.rule === "restrict";
+  const S = restrict ? V * n : 1;          // chain states: last vertex used and how many times in a row
+  const budget = Math.min(200000, Math.floor(2e6 / S));
+  const size = Math.max(hx1 - hx0, hy1 - hy0);
+  // Breadth first from the outermost move (the last pick) inward, until each copy is an
+  // eighth of the view or there would be too many lists.
+  let ox = new Float64Array(1), oy = new Float64Array(1);
+  const parents = [], picks = [];
+  let rm = 1, L = 0;
+  while (rm * size > vs / 8 && L < 64) {
+    const nx = [], ny = [], par = [], pk = [];
+    const rn = rm * r, t = rm * (1 - r);
+    for (let i = 0; i < ox.length && nx.length <= budget; i++) {
+      for (let j = 0; j < V; j++) {
+        const cx = ox[i] + t * verts[2 * j], cy = oy[i] + t * verts[2 * j + 1];
+        if (rn * hx1 + cx < vx0 || rn * hx0 + cx > vx1 || rn * hy1 + cy < vy0 || rn * hy0 + cy > vy1) continue;
+        nx.push(cx); ny.push(cy); par.push(i); pk.push(j);
+      }
+    }
+    if (nx.length > budget) break;
+    if (!nx.length) return { empty: true };
+    ox = Float64Array.from(nx); oy = Float64Array.from(ny);
+    parents.push(par); picks.push(pk);
+    rm = rn; L++;
+  }
+  if (L === 0) return null;
+  const nL = ox.length;
+  // addr[w * L + t] is pick t of list w in the order the picks are made
+  const addr = new Uint8Array(nL * L), last = new Uint8Array(nL);
+  for (let w = 0; w < nL; w++) {
+    let i = w;
+    for (let lev = L - 1; lev >= 0; lev--) { addr[w * L + (L - 1 - lev)] = picks[lev][i]; i = parents[lev][i]; }
+    last[w] = addr[w * L + L - 1];
+  }
+  let aprob = null, aalias = null;
+  if (restrict) {
+    let nForb = 0;
+    for (let d = 0; d < V; d++) nForb += forb[d];
+    const pSame = 1 / (V - nForb), pFree = 1 / V;
+    // When blocked picks count (history of 1), a blocked pick still becomes the last pick,
+    // so the walk can hop through blocked vertices before it moves. Q[u * V + j] is the
+    // chance that the next move is toward j when the last pick was u.
+    let Q = null;
+    if (raw) {
+      const T = (u, j) => (forb[(j - u + V) % V] ? 1 / V : 0);
+      Q = new Float64Array(V * V);
+      let R = new Float64Array(V * V);
+      for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) R[u * V + j] = T(u, j) ? 0 : 1 / V;
+      for (let it = 0; it < 5000; it++) {
+        let big = 0;
+        for (let i = 0; i < V * V; i++) { Q[i] += R[i]; big = Math.max(big, R[i]); }
+        if (big < 1e-17) break;
+        const R2 = new Float64Array(V * V);
+        for (let u = 0; u < V; u++) for (let v = 0; v < V; v++) {
+          const tv = T(u, v);
+          if (tv) for (let j = 0; j < V; j++) R2[u * V + j] += tv * R[v * V + j];
+        }
+        R = R2;
+      }
+    }
+    // probability of each list from each state
+    const P = new Float64Array(S * nL), Z = new Float64Array(S);
+    for (let u = 0; u < V; u++) {
+      for (let run = 1; run <= n; run++) {
+        const s = u * n + run - 1;
+        let tot = 0;
+        for (let w = 0; w < nL; w++) {
+          let uu = u, rr = run, p = 1;
+          for (let t = 0; t < L; t++) {
+            const j = addr[w * L + t];
+            if (Q) { p *= Q[uu * V + j]; uu = j; if (!p) break; continue; }
+            if (rr >= n) {
+              let off = j - uu;
+              if (off < 0) off += V;
+              if (forb[off]) { p = 0; break; }
+              p *= pSame;
+            } else p *= pFree;
+            if (j === uu) { if (rr < n) rr++; } else { uu = j; rr = 1; }
+          }
+          P[s * nL + w] = p;
+          tot += p;
+        }
+        Z[s] = tot;
+      }
+    }
+    let zmax = 0;
+    for (let s = 0; s < S; s++) zmax = Math.max(zmax, Z[s]);
+    if (zmax === 0) return { empty: true };
+    // One alias table per state picks a list in constant time. Its extra last outcome
+    // (index nL) means "plot nothing": states less likely to reach the view are thinned
+    // that way, so every state counts fairly.
+    const K = nL + 1;
+    aprob = new Float32Array(S * K);
+    aalias = new Int32Array(S * K);
+    const q = new Float64Array(K), small = new Int32Array(K), large = new Int32Array(K);
+    for (let s = 0; s < S; s++) {
+      for (let w = 0; w < nL; w++) q[w] = P[s * nL + w] / zmax * K;
+      q[nL] = (1 - Z[s] / zmax) * K;
+      let ns = 0, nl = 0;
+      for (let i = 0; i < K; i++) { if (q[i] < 1) small[ns++] = i; else large[nl++] = i; }
+      const o = s * K;
+      while (ns && nl) {
+        const a = small[--ns], b = large[--nl];
+        aprob[o + a] = q[a]; aalias[o + a] = b;
+        q[b] += q[a] - 1;
+        if (q[b] < 1) small[ns++] = b; else large[nl++] = b;
+      }
+      while (nl) { const b = large[--nl]; aprob[o + b] = 1; aalias[o + b] = b; }
+      while (ns) { const a = small[--ns]; aprob[o + a] = 1; aalias[o + a] = a; }
+    }
+  }
+  return { L, rL: rm, n: nL, ox, oy, last, aprob, aalias };
+}
+
+// Runs the chaos game for up to `maxMoves` moves, stopping early once `want` more points
+// land in view. Stops as stuck when almost every pick is skipped.
+function step(B, want, maxMoves) {
+  const { count, cr, cg, cb, verts, V, jump, rule, forb, n, hist, rawHist, raw, cx, cy, r2, W, colR, colG, colB, x0, y0, scale, lists } = B;
   let [a, b, c, d] = B.rng;
-  let px = B.px, py = B.py, burn = B.burn;
-  const f = 1 / jump;
-  let drawn = 0, tries = 0;
-  const maxTries = want * 64 + 4096;
-  while (drawn < want && tries < maxTries) {
-    tries++;
-    // sfc32
-    const ab = (a + b) | 0;
-    d = (d + 1) | 0;
-    const t0 = (ab + d) | 0;
+  // sfc32
+  const next = () => {
+    const t = (((a + b) | 0) + (d = (d + 1) | 0)) | 0;
     a = b ^ (b >>> 9);
     b = (c + (c << 3)) | 0;
     c = (c << 21) | (c >>> 11);
-    c = (c + t0) | 0;
-    const j = ((t0 >>> 0) * V / 4294967296) | 0;
+    c = (c + t) | 0;
+    return t >>> 0;
+  };
+  let px = B.px, py = B.py, burn = B.burn, u = B.u, run = B.run;
+  const f = 1 / jump;
+  // the lists' arrays as locals, read on every point
+  const nL = lists ? lists.n : 0, rL = lists ? lists.rL : 0;
+  const lox = lists && lists.ox, loy = lists && lists.oy, llast = lists && lists.last;
+  const aprob = lists && lists.aprob, aalias = lists && lists.aalias, K = nL + 1;
+  let drawn = 0, moves = 0, tries = 0;
+  const maxTries = maxMoves * 64 + 4096;
+  while (drawn < want && moves < maxMoves) {
+    if (++tries > maxTries) { B.stuck = true; break; }
+    const j = (next() * V / 4294967296) | 0;
 
     if (rule === 2) {
       const h = raw ? rawHist : hist;
       let same = true;
-      for (let k = 1; k < n; k++) if (h[k] !== h[0]) { same = false; break; }
+      for (let i = 1; i < n; i++) if (h[i] !== h[0]) { same = false; break; }
       let off = j - h[n - 1];
       if (off < 0) off += V;
       const blocked = same && forb[off] === 1;
       if (raw || !blocked) {
-        for (let k = 0; k < n - 1; k++) h[k] = h[k + 1];
+        for (let i = 0; i < n - 1; i++) h[i] = h[i + 1];
         h[n - 1] = j;
       }
       if (blocked) continue;
+      // state for buildLists: last vertex used and its run, up to n
+      if (j === u) { if (run < n) run++; } else { u = j; run = 1; }
     }
 
     const nx = px + (verts[2 * j] - px) * f;
@@ -405,20 +613,37 @@ function step(B, want) {
       if (dx * dx + dy * dy < r2) continue;
     }
     px = nx; py = ny;
+    moves++;
     if (burn > 0) { burn--; continue; }
 
-    const x = px | 0, y = py | 0;
-    if (x >= 0 && x < W && y >= 0 && y < W) {
-      const i = y * W + x;
-      count[i]++;
-      if (cr) { cr[i] += colR[j]; cg[i] += colG[j]; cb[i] += colB[j]; }
+    let X = px, Y = py, col = j;
+    if (nL) {
+      let w;
+      if (aprob) {
+        const i = (next() * K / 4294967296) | 0, o = (u * n + run - 1) * K + i;
+        w = next() < aprob[o] * 4294967296 ? i : aalias[o];
+        if (w === nL) continue;
+      } else {
+        w = (next() * nL / 4294967296) | 0;
+      }
+      X = rL * px + lox[w];
+      Y = rL * py + loy[w];
+      col = llast[w];
     }
-    drawn++;
+
+    // Only points inside the view are drawn and counted. With the full view this is the
+    // whole canvas, which every point lands in.
+    const sx = (X - x0) * scale, sy = (Y - y0) * scale;
+    if (sx >= 0 && sx < W && sy >= 0 && sy < W) {
+      const i = (sy | 0) * W + (sx | 0);
+      count[i]++;
+      if (cr) { cr[i] += colR[col]; cg[i] += colG[col]; cb[i] += colB[col]; }
+      drawn++;
+    }
   }
   B.rng = [a, b, c, d];
-  B.px = px; B.py = py; B.burn = burn;
-  B.drawn += drawn; B.tries += tries;
-  if (drawn < want) B.stuck = true;
+  B.px = px; B.py = py; B.burn = burn; B.u = u; B.run = run;
+  B.drawn += drawn; B.moves += moves; B.tries += tries;
 }
 
 function paint(B) {
@@ -458,7 +683,7 @@ function paint(B) {
 
 function post(B, done) {
   const rgba = paint(B);
-  postMessage({ id: B.id, W: B.W, rgba: rgba.buffer, drawn: B.drawn, target: B.target, ms: B.ms, done, stuck: B.stuck }, [rgba.buffer]);
+  postMessage({ id: B.id, W: B.W, rgba: rgba.buffer, drawn: B.drawn, target: B.target, ms: B.ms, done, stuck: B.stuck, capped: B.capped }, [rgba.buffer]);
 }
 
 async function render(m) {
@@ -466,21 +691,31 @@ async function render(m) {
   setup(m);
   const B = buf;
   if (B.allBlocked) { B.stuck = true; B.running = false; post(B, true); return; }
-  let lastPost = performance.now();
-  let first = true;
-  while (B.drawn < B.target && !B.stuck) {
-    const want = Math.min(first ? 120000 : 1000000, B.target - B.drawn);
+  if (B.lists && B.lists.empty) { B.capped = true; B.running = false; post(B, true); return; }
+  const t0 = performance.now();
+  let lastPost = 0, posted = false, first = true;
+  while (B.drawn < B.target && !B.stuck && !B.capped) {
     const t = performance.now();
-    step(B, want);
+    step(B, B.target - B.drawn, first ? 120000 : 1 << 20);
     B.ms += performance.now() - t;
-    const done = B.drawn >= B.target || B.stuck;
+    first = false;
     const now = performance.now();
-    if (first || done || now - lastPost > 160) {
+    // Zoomed far in, few points land in view: give up after a time limit, or sooner when none do.
+    if (B.drawn < B.target && (now - t0 > B.limitMs || (B.drawn === 0 && B.moves >= B.emptyMoves))) B.capped = true;
+    const done = B.drawn >= B.target || B.stuck || B.capped;
+    // The first frame waits until there is something to see, so the stretched preview
+    // of a zoomed view is not swapped for a nearly empty one.
+    const due = posted ? now - lastPost > 160 : B.drawn >= Math.min(100000, B.target) || now - t0 > 400;
+    if (B.quiet) {
+      // saving: one image at the end, progress in between
+      if (done) { B.running = false; post(B, true); }
+      else if (now - lastPost > 250) { postMessage({ id, progress: B.drawn / B.target }); lastPost = now; }
+    } else if (done || due) {
       if (done) B.running = false;
       post(B, done);
       lastPost = now;
+      posted = true;
     }
-    first = false;
     await yieldNow();
     if (latest !== id) return;
   }
@@ -490,7 +725,7 @@ async function render(m) {
 
 <script>
 "use strict";
-// The 50 fractals from main.py, as [function, ...arguments].
+// The 50 example fractals, as [function, ...arguments] of the Python version (main.py in the repo).
 const PRESETS = [
   ["nflake", 3, 2], ["nflake", 3, 2.8], ["nflake", 4, 2.25], ["nflake", 5, 2], ["nflake", 6, 1.8], ["carpet", 1.5, 0],
   ["vicsek", 1.5, 0], ["avoiding_center_circle", 100, 1.9], ["avoiding_center_circle", 100, 2],
@@ -533,13 +768,20 @@ function presetState(p) {
 }
 
 const $ = (id) => document.getElementById(id);
+// The view is the part of the canvas on screen, in canvas units (0 to 1): top-left corner and side length.
+const FULL = { x: 0, y: 0, s: 1 };
+const MIN_S = 1e-6;          // deepest zoom, ×1,000,000
+const LIMIT_MS = 20000;      // a zoomed-in drawing stops after this long even if short of its points
+const EMPTY_MOVES = 1e8;     // or after this many moves if not one point has landed in view
 const state = Object.assign(presetState(PRESETS[23]), {
   points: 2000000, res: 1000, color: "white", scale: "log", exposure: 1, seed: 1, labels: true,
+  view: { ...FULL },
+  example: 23,   // index of the example shown, or null once the settings are changed
 });
 
 // ---------- geometry ----------
 function vertices(s, W) {
-  // Same layout as get_reg_poly_vertices in main.py, scaled to W.
+  // Same layout as get_reg_poly_vertices in the Python version, scaled to W.
   const bd = Math.round(W * 0.025), size = W - 2 * bd, n = s.sides;
   let v = [];
   if (n === 3) {
@@ -578,6 +820,35 @@ function vertexColors(V) {
   return [r, g, b];
 }
 
+// ---------- example names ----------
+const SHAPES = { 3: "Triangle", 4: "Square", 5: "Pentagon", 6: "Hexagon", 7: "Heptagon", 8: "Octagon", 9: "Nonagon", 10: "Decagon", 11: "Hendecagon", 12: "Dodecagon" };
+
+// blocked steps as text, with ±1 for a pair like +1 and −1
+function blockedText(s) {
+  const V = vertexCount(s);
+  const vals = [...blockedSet(s, V)].map((d) => signed(d, V)).sort((a, b) => a - b);
+  const out = [];
+  for (const d of vals) {
+    if (d > 0 && vals.includes(-d)) continue;
+    out.push(d < 0 && vals.includes(-d) ? "±" + -d : stepLabel(mod(d, V), V));
+  }
+  return out.join(", ");
+}
+
+function exampleName(p) {
+  const fn = p[0], s = presetState(p);
+  if (fn === "carpet") return "Sierpinski carpet";
+  if (fn === "vicsek") return "Vicsek fractal";
+  if (fn === "nflake" && s.sides === 3 && s.jump === 2) return "Sierpinski triangle";
+  const parts = [SHAPES[s.sides] || `${s.sides} sides`];
+  if (s.rule === "circle") parts.push(`avoid circle (radius ${Math.round(s.radius)}%)`);
+  if (s.rule === "restrict") {
+    parts.push(`skip ${blockedText(s)}` + (s.nsame > 1 ? ` after ${s.nsame} in a row` : "") + (s.raw ? " (blocked picks count)" : ""));
+  }
+  parts.push(`jump ${s.jump}`);
+  return parts.join(" · ");
+}
+
 const vertexCount = (s) => s.sides * (s.mid ? 2 : 1) + (s.center ? 1 : 0);
 const mod = (a, n) => ((a % n) + n) % n;
 const blockedSet = (s, V) => new Set(s.blocked.map(d => mod(d, V)));
@@ -585,69 +856,97 @@ const signed = (d, V) => (d <= V / 2 ? d : d - V);
 const stepLabel = (d, V) => { const s = signed(d, V); return s === 0 ? "0" : s > 0 ? "+" + s : "−" + -s; };
 
 // ---------- worker ----------
-const worker = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+const workerURL = URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" }));
+const worker = new Worker(workerURL);
 let jobId = 0;
 const plot = $("plot"), ctx = plot.getContext("2d");
 const overlay = $("overlay"), octx = overlay.getContext("2d");
+const square = $("square");
+
+let jobView = null;     // view of the drawing in progress
+let shownView = null;   // view of the image on the plot, once one has arrived
+let lastMs = null;      // drawing time of the last frame
 
 worker.onmessage = (e) => {
   const m = e.data;
   if (m.id !== jobId) return;
   if (plot.width !== m.W) { plot.width = plot.height = m.W; }
   ctx.putImageData(new ImageData(new Uint8ClampedArray(m.rgba), m.W, m.W), 0, 0);
+  shownView = jobView;
+  previewing = false;
+  const zoomed = jobView.s < 1;
   const st = $("status");
   st.dataset.state = m.done ? "done" : "running";
   if (m.stuck) {
     $("status-l").innerHTML = m.drawn === 0
       ? '<span class="warn">Every pick is blocked. Unblock a step or change the rule.</span>'
       : `<span class="warn">Stopped at ${m.drawn.toLocaleString()} points: almost every pick is blocked.</span>`;
+  } else if (m.capped) {
+    $("status-l").innerHTML = m.drawn === 0
+      ? '<span class="warn">No points land in this view. Zoom out or move.</span>'
+      : `<span class="warn">Stopped after ${LIMIT_MS / 1000} s with ${m.drawn.toLocaleString()} points in view.</span>`;
   } else {
     $("status-l").textContent = m.done
-      ? `${m.drawn.toLocaleString()} points`
+      ? `${m.drawn.toLocaleString()} points${zoomed ? " in view" : ""}`
       : `Drawing… ${Math.round(m.drawn / m.target * 100)}%`;
   }
-  $("status-r").textContent = `${Math.round(m.ms)} ms`;
+  lastMs = m.ms;
+  syncZoom();
 };
 
 const displayParams = () => ({ scale: state.scale, exposure: state.exposure });
 
-function render() {
-  const W = state.res;
-  const { v, size } = vertices(state, W);
+// The message that asks a worker to draw settings `s` at W x W pixels.
+function jobMessage(s, W, points, view) {
+  const { v, size } = vertices(s, W);
   const V = v.length;
   const verts = new Float64Array(V * 2);
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
+  return {
+    type: "render", W, verts, points, jump: s.jump,
+    rule: s.rule, r: s.radius / 100 * size, blocked: [...blockedSet(s, V)],
+    nsame: s.nsame, raw: s.raw, seed: s.seed, color: s.color,
+    colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
+    view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES,
+  };
+}
+
+function render() {
+  clearTimeout(regenTimer);
+  regenPending = false;
   jobId++;
+  jobView = { ...state.view };
   $("status").dataset.state = "running";
-  worker.postMessage({
-    type: "render", id: jobId, W, verts, points: state.points, jump: state.jump,
-    rule: state.rule, r: state.radius / 100 * size, blocked: [...blockedSet(state, V)],
-    nsame: state.nsame, raw: state.raw, seed: state.seed, color: state.color,
-    colors: vertexColors(V), display: displayParams(),
-  });
-  drawOverlay(v, size);
+  if (previewing) $("status-l").textContent = "Drawing…";
+  worker.postMessage({ ...jobMessage(state, state.res, state.points, jobView), id: jobId });
+  drawOverlay();
 }
 
 function redisplay() {
   worker.postMessage({ type: "display", display: displayParams() });
 }
 
-function drawOverlay(v, size) {
+function drawOverlay() {
   const W = state.res;
+  const { v, size } = vertices(state, W);
   overlay.width = overlay.height = W;
   octx.clearRect(0, 0, W, W);
   if (!state.labels) return;
+  // canvas position in the current view
+  const { x, y, s } = state.view;
+  const X = (p) => (p - x * W) / s, Y = (p) => (p - y * W) / s;
   // about 13 screen pixels tall, whatever the resolution and display size
   const shown = plot.getBoundingClientRect().width || W;
   const fs = Math.max(W / 60, 13 * W / shown);
   octx.font = `500 ${fs}px "IBM Plex Mono", ui-monospace, monospace`;
   octx.textAlign = "center";
   octx.textBaseline = "middle";
-  if (state.rule === "circle" && state.radius > 0) {
+  const r = state.radius / 100 * size / s;
+  if (state.rule === "circle" && state.radius > 0 && r < 1e5 * W) {
     octx.strokeStyle = "rgba(160, 200, 225, 0.45)";
     octx.lineWidth = Math.max(1, W / 700);
     octx.beginPath();
-    octx.arc(W / 2, W / 2, state.radius / 100 * size, 0, Math.PI * 2);
+    octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
     octx.stroke();
   }
   const cx = v.reduce((t, p) => t + p[0], 0) / v.length;
@@ -656,20 +955,193 @@ function drawOverlay(v, size) {
   octx.lineWidth = fs / 3.5;
   octx.strokeStyle = "rgba(0, 0, 0, 0.85)";
   v.forEach((p, i) => {
+    const qx = X(p[0]), qy = Y(p[1]);
+    if (qx < -fs || qx > W + fs || qy < -fs || qy > W + fs) return;
     const dx = p[0] - cx, dy = p[1] - cy;
     const len = Math.hypot(dx, dy);
     const off = fs * 0.9;
     // put the number just outside the shape, kept on the canvas
-    let lx = len < 2 ? p[0] + off : p[0] + dx / len * off;
-    let ly = len < 2 ? p[1] - off : p[1] + dy / len * off;
+    let lx = len < 2 ? qx + off : qx + dx / len * off;
+    let ly = len < 2 ? qy - off : qy + dy / len * off;
     lx = Math.min(W - fs * 0.6, Math.max(fs * 0.6, lx));
     ly = Math.min(W - fs * 0.6, Math.max(fs * 0.6, ly));
     octx.fillStyle = "rgba(160, 200, 225, 0.9)";
-    octx.beginPath(); octx.arc(p[0], p[1], Math.max(2, W / 300), 0, Math.PI * 2); octx.fill();
+    octx.beginPath(); octx.arc(qx, qy, Math.max(2, W / 300), 0, Math.PI * 2); octx.fill();
     octx.fillStyle = "rgba(215, 232, 242, 1)";
     octx.strokeText(String(i), lx, ly);
     octx.fillText(String(i), lx, ly);
   });
+}
+
+// ---------- zoom ----------
+// While the view moves, the last image is stretched to fit it. Once the view has been
+// still for a moment, the fractal is drawn again, plotting only the points in view.
+const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
+let snapView = null;      // view of the image in snap
+let previewing = false;   // the plot shows the stretched image, not a drawing
+let regenTimer = 0, regenPending = false;
+const pointers = new Map();
+
+function zoomLabel(s) {
+  const z = 1 / s;
+  return "×" + (z < 10 ? +z.toFixed(1) : Math.round(z).toLocaleString());
+}
+
+function syncZoom() {
+  const zoomed = state.view.s < 1;
+  $("zoom-out").textContent = zoomLabel(state.view.s);
+  $("zoom-reset").hidden = !zoomed;
+  $("status-r").textContent = [zoomed ? zoomLabel(state.view.s) : "", lastMs == null ? "" : `${Math.round(lastMs)} ms`]
+    .filter(Boolean).join(" · ");
+}
+
+function startPreview() {
+  if (previewing) return;
+  previewing = true;
+  // stop the drawing and keep what is on screen
+  jobId++;
+  worker.postMessage({ type: "stop" });
+  snapView = shownView;
+  if (snapView) {
+    snap.width = plot.width; snap.height = plot.height;
+    sctx.drawImage(plot, 0, 0);
+  }
+  $("status").dataset.state = "idle";
+  $("status-l").textContent = "Redraws when you stop";
+}
+
+function drawPreview() {
+  const W = plot.width;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, W);
+  if (!snapView) return;
+  const { x, y, s } = state.view;
+  // where the whole saved image lands in the new view, then only the part on screen
+  const dw = snapView.s / s * W;
+  const dx = (snapView.x - x) / s * W, dy = (snapView.y - y) / s * W;
+  const x0 = Math.max(0, dx), y0 = Math.max(0, dy);
+  const x1 = Math.min(W, dx + dw), y1 = Math.min(W, dy + dw);
+  if (x1 <= x0 || y1 <= y0) return;
+  const k = snap.width / dw;
+  ctx.imageSmoothingEnabled = dw < W;  // sharp pixels when enlarging
+  ctx.drawImage(snap, (x0 - dx) * k, (y0 - dy) * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+}
+
+function scheduleRegen(delay) {
+  clearTimeout(regenTimer);
+  regenTimer = setTimeout(() => { if (!pointers.size) render(); }, delay);
+}
+
+const clampS = (s) => Math.min(1, Math.max(MIN_S, s));
+
+function setView(v) {
+  const s = clampS(v.s);
+  const next = { s, x: Math.min(1 - s, Math.max(0, v.x)), y: Math.min(1 - s, Math.max(0, v.y)) };
+  const cur = state.view;
+  if (next.x === cur.x && next.y === cur.y && next.s === cur.s) return;
+  startPreview();
+  state.view = next;
+  drawPreview();
+  drawOverlay();
+  syncZoom();
+  regenPending = true;
+  scheduleRegen(300);
+}
+
+// Zooms by `z` keeping the point at (fx, fy), as fractions of the plot, where it is.
+function zoomAt(fx, fy, z) {
+  const { x, y, s } = state.view;
+  const s2 = clampS(s / z);
+  setView({ s: s2, x: x + fx * (s - s2), y: y + fy * (s - s2) });
+}
+
+function resetView() {
+  setView(FULL);
+  if (regenPending) render();
+}
+
+function bindZoom() {
+  const rect = () => square.getBoundingClientRect();
+  const frac = (e) => { const r = rect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+
+  square.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= rect().height;
+    // a trackpad pinch arrives as a wheel event with ctrlKey and small steps
+    const [fx, fy] = frac(e);
+    zoomAt(fx, fy, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)));
+  }, { passive: false });
+
+  // One pointer pans; two pan and pinch. Each move keeps the canvas point under the
+  // fingers' midpoint under it, and scales by the change in distance between them.
+  const info = () => {
+    const p = [...pointers.values()].slice(0, 2);
+    const cx = p.reduce((t, q) => t + q.x, 0) / p.length, cy = p.reduce((t, q) => t + q.y, 0) / p.length;
+    return { cx, cy, dist: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 };
+  };
+  square.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    try { square.setPointerCapture(e.pointerId); } catch {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    square.classList.add("dragging");
+  });
+  square.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const a = info();
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const b = info();
+    const r = rect();
+    const { x, y, s } = state.view;
+    const s2 = clampS(a.dist > 0 && b.dist > 0 ? s * a.dist / b.dist : s);
+    const ux = x + (a.cx - r.left) / r.width * s, uy = y + (a.cy - r.top) / r.height * s;
+    setView({ s: s2, x: ux - (b.cx - r.left) / r.width * s2, y: uy - (b.cy - r.top) / r.height * s2 });
+  });
+  const end = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (!pointers.size) {
+      square.classList.remove("dragging");
+      if (regenPending) scheduleRegen(150);
+    }
+  };
+  square.addEventListener("pointerup", end);
+  square.addEventListener("pointercancel", end);
+
+  square.addEventListener("dblclick", (e) => {
+    if (e.target.closest("button")) return;
+    const [fx, fy] = frac(e);
+    zoomAt(fx, fy, e.shiftKey ? 0.5 : 2);
+  });
+
+  // Safari on a Mac sends trackpad pinches as gesture events. On iPhone they come with
+  // two pointers too, which the pinch above already handles.
+  let gScale = 1;
+  square.addEventListener("gesturestart", (e) => { e.preventDefault(); gScale = 1; });
+  square.addEventListener("gesturechange", (e) => {
+    e.preventDefault();
+    if (pointers.size > 1) return;
+    const [fx, fy] = frac(e);
+    zoomAt(fx, fy, e.scale / gScale);
+    gScale = e.scale;
+  });
+  square.addEventListener("gestureend", (e) => e.preventDefault());
+
+  square.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const v = state.view, d = 0.1 * v.s;
+    if (e.key === "+" || e.key === "=") zoomAt(0.5, 0.5, 1.5);
+    else if (e.key === "-" || e.key === "_") zoomAt(0.5, 0.5, 1 / 1.5);
+    else if (e.key === "0") resetView();
+    else if (e.key === "ArrowLeft") setView({ ...v, x: v.x - d });
+    else if (e.key === "ArrowRight") setView({ ...v, x: v.x + d });
+    else if (e.key === "ArrowUp") setView({ ...v, y: v.y - d });
+    else if (e.key === "ArrowDown") setView({ ...v, y: v.y + d });
+    else return;
+    e.preventDefault();
+  });
+
+  $("zoom-reset").addEventListener("click", resetView);
 }
 
 // ---------- controls ----------
@@ -733,13 +1205,132 @@ function syncUI() {
   $("restrict-params").hidden = state.rule !== "restrict";
   buildOffsets();
   $("summary").textContent = summaryText();
+  syncGallery();
 }
 
-// shapeChange: true when the fractal itself changed, so the preset no longer applies
+// shapeChange: true when the fractal itself changed, so the example no longer applies
 function changed(shapeChange) {
-  if (shapeChange) $("preset").value = "";
+  if (shapeChange) state.example = null;
   syncUI();
   render();
+}
+
+// ---------- examples ----------
+const THUMB = 120;   // thumbnail size in pixels
+
+function buildGallery() {
+  const g = $("gallery");
+  PRESETS.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "thumb";
+    b.title = exampleName(p);
+    b.setAttribute("aria-label", exampleName(p));
+    const c = document.createElement("canvas");
+    c.width = c.height = THUMB;
+    b.appendChild(c);
+    b.addEventListener("click", () => loadExample(i));
+    g.appendChild(b);
+  });
+  $("more-examples").addEventListener("click", (e) => {
+    const open = g.classList.toggle("collapsed") === false;
+    e.target.textContent = open ? "Show fewer" : "Show all";
+    e.target.setAttribute("aria-expanded", String(open));
+  });
+}
+
+function loadExample(i) {
+  Object.assign(state, presetState(PRESETS[i]), { view: { ...FULL }, example: i });
+  syncUI();
+  syncZoom();
+  render();
+}
+
+function syncGallery() {
+  const btns = $("gallery").children;
+  for (let i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", String(i === state.example));
+  $("example-name").textContent = state.example == null ? "Your own settings" : exampleName(PRESETS[state.example]);
+}
+
+// Draws the thumbnails one at a time in their own worker, so the main picture is not slowed.
+function renderThumbs() {
+  const tw = new Worker(workerURL);
+  const btns = $("gallery").children;
+  let i = 0;
+  const next = () => {
+    if (i >= PRESETS.length) { tw.terminate(); return; }
+    const s = Object.assign(presetState(PRESETS[i]), { seed: 1, color: "white", scale: "log", exposure: 1.3 });
+    tw.postMessage({ ...jobMessage(s, THUMB, 60000, FULL), id: i + 1, quiet: true });
+  };
+  tw.onmessage = (e) => {
+    const m = e.data;
+    if (m.rgba) btns[m.id - 1].firstChild.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(m.rgba), m.W, m.W), 0, 0);
+    if (m.rgba || m.error) { i++; next(); }
+  };
+  next();
+}
+
+// ---------- saving ----------
+const SAVE_HINT = "Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.";
+let saving = null;   // the worker drawing the image being saved
+
+function slug(text) {
+  return text.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function endSave(hint) {
+  if (saving) saving.terminate();
+  saving = null;
+  $("save").textContent = "Save PNG";
+  $("save-hint").textContent = hint;
+}
+
+// Draws the current view again at the chosen size, in its own worker, and downloads it.
+function save() {
+  if (saving) { endSave(SAVE_HINT); return; }   // the button cancels while saving
+  const W = +$("save-size").value;
+  const view = { ...state.view };
+  // as many points per pixel as on screen
+  const points = Math.min(5e8, Math.round(state.points * (W / state.res) ** 2));
+  const what = state.example == null ? `${SHAPES[state.sides] || state.sides + " sides"} jump ${state.jump}` : exampleName(PRESETS[state.example]);
+  const name = `chaos-game-${slug(what)}${view.s < 1 ? "-zoom" + Math.round(1 / view.s) : ""}-${W}px.png`;
+  const w = new Worker(workerURL);
+  saving = w;
+  $("save").textContent = "Cancel";
+  $("save-hint").textContent = "Drawing… 0%";
+  const fail = () => endSave("This size is too large for this browser. Try a smaller one.");
+  w.onerror = (e) => { e.preventDefault(); fail(); };
+  w.onmessage = (e) => {
+    const m = e.data;
+    if (saving !== w) return;
+    if (m.error) { fail(); return; }
+    if (m.progress != null) { $("save-hint").textContent = `Drawing… ${Math.round(m.progress * 100)}%`; return; }
+    if (!m.drawn) { endSave("Nothing to save: no points land in this view."); return; }
+    $("save-hint").textContent = "Making the PNG…";
+    w.terminate();
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = m.W;
+      c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(m.rgba), m.W, m.W), 0, 0);
+      c.toBlob((blob) => {
+        if (saving !== w) return;
+        if (!blob) { fail(); return; }
+        download(blob, name);
+        endSave(m.capped || m.stuck ? `Saved, but it stopped early with ${m.drawn.toLocaleString()} points.` : SAVE_HINT);
+      }, "image/png");
+    } catch { fail(); }
+  };
+  w.postMessage({ ...jobMessage(state, W, points, view), id: 1, quiet: true, limitMs: 120000 });
 }
 
 function bindPair(rangeId, numId, key, parse, lo, hi) {
@@ -754,16 +1345,7 @@ function bindPair(rangeId, numId, key, parse, lo, hi) {
 }
 
 function init() {
-  const sel = $("preset");
-  sel.add(new Option("Custom", ""));
-  PRESETS.forEach((p, i) => sel.add(new Option(`${i} · ${p[0]}(${p.slice(1).join(", ")})`, String(i))));
-  sel.value = "23";
-  sel.addEventListener("change", () => {
-    if (sel.value === "") return;
-    Object.assign(state, presetState(PRESETS[+sel.value]));
-    syncUI();
-    render();
-  });
+  buildGallery();
 
   for (const r of document.querySelectorAll('input[name="rule"]')) {
     r.addEventListener("change", () => { state.rule = r.value; changed(true); });
@@ -781,33 +1363,29 @@ function init() {
   $("color").addEventListener("change", (e) => { state.color = e.target.value; changed(false); });
   $("seed").addEventListener("change", (e) => { const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) { state.seed = Math.max(0, x); changed(false); } });
   $("reseed").addEventListener("click", () => { state.seed = Math.floor(Math.random() * 1e6); changed(false); });
-  $("labels").addEventListener("change", (e) => { state.labels = e.target.checked; syncUI(); drawOverlay(...Object.values(vertices(state, state.res))); });
+  $("labels").addEventListener("change", (e) => { state.labels = e.target.checked; syncUI(); drawOverlay(); });
   $("scale").addEventListener("change", (e) => { state.scale = e.target.value; syncUI(); redisplay(); });
   $("exposure").addEventListener("input", (e) => { state.exposure = +e.target.value; syncUI(); redisplay(); });
 
-  // Downloads only work when the page is opened directly, not inside a frame.
-  if (window.self === window.top) {
-    const save = $("save");
-    save.hidden = false;
-    save.addEventListener("click", () => {
-      plot.toBlob((blob) => {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `chaos-${state.rule}-${state.sides}-${state.jump}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      });
-    });
+  // Downloads fail inside a frame from another site, so saving is offered only when the
+  // page is opened directly or framed by a page from the same site.
+  const crossFramed = (() => { try { return window.top !== window.self && !window.top.location.href; } catch { return true; } })();
+  if (!crossFramed) {
+    $("save-field").hidden = false;
+    $("save").addEventListener("click", save);
   }
 
   let resizeTimer = 0;
   addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => drawOverlay(...Object.values(vertices(state, state.res))), 150);
+    resizeTimer = setTimeout(drawOverlay, 150);
   });
 
+  bindZoom();
   syncUI();
+  syncZoom();
   render();
+  renderThumbs();
 }
 
 init();

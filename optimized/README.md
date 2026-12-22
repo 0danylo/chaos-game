@@ -47,16 +47,41 @@ Those images are not saved here because each one is several MB.
 ## Website
 
 `web/index.html` is a page for trying out the rule sets in the browser. Open it directly, no server needed.
+It is live at https://0danylo.github.io/chaos-game/optimized/web/.
 
-- **Rule sets:** Polygon (any vertex), Avoid circle, and Block vertices. Block vertices covers all the
+- **Rule sets:** Any vertex, Avoid circle, and Block vertices. Block vertices covers all the
   restricted rules in `../fractals.py`: pick which steps from the last vertex are blocked, how many
   same picks in a row it takes before the rule applies, and whether blocked picks still count as the
   last pick (how `restricted_fractal_2` works).
 - **Shared settings:** sides, extra vertices (edge midpoints, center), and jump. Carpet and Vicsek
   are a square with midpoints or a center.
-- **Presets:** all 50 fractals from `main.py`.
-- **Drawing:** points, resolution, color by vertex, brightness scaling (log, linear, or like `main.py`),
-  and random seed.
+- **Examples:** all 50 fractals from `main.py`, as a gallery of thumbnails with plain names.
+- **Drawing:** points, color by vertex, screen resolution, brightness scaling (log, linear, or
+  clipped like `normalize_brightness` in `main.py`), and random seed.
+- **Zoom:** scroll, pinch, drag, double-click, or the keyboard (+, −, arrows, 0). While the view
+  moves, the last picture is stretched; when it stops, the fractal is drawn again with only the
+  points that land in view.
+- **Save:** PNG at 2000, 4000 or 6000 px of whatever is in view, with the points scaled up so it
+  is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
 
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
+
+### How zooming stays fast
+
+Zoomed in, almost every point of the plain chaos game lands outside the view: at x1000 on the
+Sierpinski triangle, 20 seconds gave fewer than 7,000 points. For Any vertex and Block vertices,
+every move is "go 1/jump of the way to vertex j", so the point after the next L moves is
+`r^L * q + c_w`, where `q` is the point now, `r = 1 - 1/jump`, and `c_w` depends only on the list
+`w` of those L picks. The page keeps the lists whose copy of the whole shape touches the view,
+and each step of the chain plots one of them, picked with the probability the rule gives it from
+the chain's current state (the last vertex used and how many times in a row). That draws the same
+picture as the plain method, and nearly every point lands in view at any depth: 2 million points
+at x100,000 took 0.5 to 1.6 seconds in my tests. Shapes whose copies overlap a lot (large jumps,
+like example 41) can still run out of lists deep in and get slower there.
+
+Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
+against 0.04 to 0.57 for a region shifted by 2%). Avoid circle, and "blocked picks still count"
+with more than 1 same pick in a row, do not fit this form and use the plain method, which stops
+after 20 seconds when zoomed far in. At full zoom out the page draws exactly the same pixels as
+before zoom was added.
