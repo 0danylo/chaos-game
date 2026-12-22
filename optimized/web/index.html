@@ -384,6 +384,11 @@ self.onmessage = (e) => {
   if (m.type === "render") { latest = m.id; render(m).catch((err) => postMessage({ id: m.id, error: String(err) })); }
   else if (m.type === "stop") { latest = 0; if (buf) buf.running = false; }
   else if (m.type === "display" && buf && !buf.running) post(buf, true);
+  // the page's other worker resizes frames to the screen, so drawing does not wait for it
+  else if (m.type === "resize") {
+    const out = resize(new Uint8ClampedArray(m.rgba), m.n, m.m, m.color);
+    postMessage({ ...m.meta, W: m.m, rgba: out.buffer }, [out.buffer]);
+  }
 };
 
 function seedRng(seed) {
@@ -681,9 +686,76 @@ function paint(B) {
   return out;
 }
 
+// Light (0 to 1) for each 8-bit sRGB value, and 8-bit sRGB for light in 1/ENC_N steps.
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
+const ENC_N = 16384, ENC = new Uint8Array(ENC_N + 1);
+for (let i = 0; i <= ENC_N; i++) { const l = i / ENC_N; ENC[i] = Math.round((l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055) * 255); }
+
+// For resizing n pixels to m: output pixel k covers source pixels k*n/m to (k+1)*n/m, and
+// takes each one in proportion to how much of it it covers.
+let areaCache = null;
+function areaWeights(n, m) {
+  if (areaCache && areaCache.n === n && areaCache.m === m) return areaCache;
+  const f = n / m, T = Math.ceil(f) + 1;
+  const first = new Int32Array(m), taps = new Uint8Array(m), w = new Float32Array(m * T);
+  for (let k = 0; k < m; k++) {
+    const a = k * f, b = a + f;
+    let i = Math.floor(a), t = 0;
+    first[k] = i;
+    for (; i < b && i < n; i++, t++) w[k * T + t] = (Math.min(b, i + 1) - Math.max(a, i)) / f;
+    taps[k] = t;
+  }
+  return (areaCache = { n, m, T, first, taps, w });
+}
+
+// Resizes an n x n image to m x m by averaging light, not pixel values. Left to the
+// browser, a grainy image shows a faint grid: dots on some rows and columns stay sharp
+// and the rest are split over two pixels, which looks dimmer.
+function resize(src, n, m, color) {
+  const { T, first, taps, w } = areaWeights(n, m);
+  const out = new Uint8ClampedArray(m * m * 4);
+  const lin = new Float32Array(n * n), rows = new Float32Array(n * m), lit = new Uint8Array(n), acc = new Float32Array(m);
+  for (let ch = 0; ch < (color ? 3 : 1); ch++) {
+    // across each row, skipping rows with no light
+    for (let y = 0; y < n; y++) {
+      const so = y * n;
+      let any = 0;
+      for (let x = 0; x < n; x++) { const v = src[(so + x) * 4 + ch]; any |= v; lin[so + x] = LIN[v]; }
+      lit[y] = any ? 1 : 0;
+      if (!any) continue;
+      const ro = y * m;
+      for (let k = 0; k < m; k++) {
+        const i0 = so + first[k], o = k * T, nt = taps[k];
+        let sum = 0;
+        for (let t = 0; t < nt; t++) sum += w[o + t] * lin[i0 + t];
+        rows[ro + k] = sum;
+      }
+    }
+    // then down, one output row at a time
+    for (let k2 = 0; k2 < m; k2++) {
+      const o = k2 * T, nt = taps[k2], y0 = first[k2], oo = k2 * m * 4 + ch;
+      let started = false;
+      for (let t = 0; t < nt; t++) {
+        if (!lit[y0 + t]) continue;
+        const wt = w[o + t], r = (y0 + t) * m;
+        if (!started) { for (let k = 0; k < m; k++) acc[k] = wt * rows[r + k]; started = true; }
+        else for (let k = 0; k < m; k++) acc[k] += wt * rows[r + k];
+      }
+      if (!started) continue;   // a black row
+      for (let k = 0; k < m; k++) out[oo + k * 4] = ENC[Math.min(ENC_N, (acc[k] * ENC_N + 0.5) | 0)];
+    }
+  }
+  for (let i = 0; i < m * m * 4; i += 4) {
+    if (!color) out[i + 1] = out[i + 2] = out[i];
+    out[i + 3] = 255;
+  }
+  return out;
+}
+
 function post(B, done) {
   const rgba = paint(B);
-  postMessage({ id: B.id, W: B.W, rgba: rgba.buffer, drawn: B.drawn, target: B.target, ms: B.ms, done, stuck: B.stuck, capped: B.capped }, [rgba.buffer]);
+  postMessage({ id: B.id, W: B.W, color: !!B.cr, rgba: rgba.buffer, drawn: B.drawn, target: B.target, ms: B.ms, done, stuck: B.stuck, capped: B.capped }, [rgba.buffer]);
 }
 
 async function render(m) {
@@ -771,7 +843,7 @@ const $ = (id) => document.getElementById(id);
 // The view is the part of the canvas on screen, in canvas units (0 to 1): top-left corner and side length.
 const FULL = { x: 0, y: 0, s: 1 };
 const MIN_S = 1e-6;          // deepest zoom, ×1,000,000
-const LIMIT_MS = 20000;      // a zoomed-in drawing stops after this long even if short of its points
+const LIMIT_MS = 60000;      // a zoomed-in drawing stops after this long even if short of its points
 const EMPTY_MOVES = 1e8;     // or after this many moves if not one point has landed in view
 const state = Object.assign(presetState(PRESETS[23]), {
   points: 2000000, res: 1000, color: "white", scale: "log", exposure: 1, seed: 1, labels: true,
@@ -866,10 +938,59 @@ const square = $("square");
 let jobView = null;     // view of the drawing in progress
 let shownView = null;   // view of the image on the plot, once one has arrived
 let lastMs = null;      // drawing time of the last frame
+let plotPx = 0;         // the plot's width in device pixels, once measured
+
+// Frames are resized to the plot's size in device pixels, so the browser shows them 1:1.
+function plotSize() {
+  return plotPx || Math.round(plot.getBoundingClientRect().width * (window.devicePixelRatio || 1)) || state.res;
+}
+
+function watchPlotSize() {
+  const ro = new ResizeObserver(([e]) => {
+    // Chrome and Firefox give the exact device pixels. Safari does not, so there it is
+    // worked out from the pixel ratio (also when the exact size is clearly not in device pixels).
+    const est = e.contentRect.width * (window.devicePixelRatio || 1);
+    const box = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+    const d = box && Math.abs(box.inlineSize - est) <= 1 ? box.inlineSize : Math.round(est);
+    if (!d || d === plotPx) return;
+    plotPx = d;
+    // a finished drawing is sent again, to be resized to the new size
+    if (!previewing) worker.postMessage({ type: "display", display: displayParams() });
+  });
+  try { ro.observe(plot, { box: "device-pixel-content-box" }); } catch { ro.observe(plot); }
+}
+
+// Resizes frames in a worker of its own, one at a time. A frame that arrives while one
+// is being resized waits, and is replaced if a newer one comes first.
+const sizer = new Worker(workerURL);
+let sizing = false, sizeNext = null;
+function sendToSizer(job) {
+  sizing = true;
+  sizer.postMessage(job, [job.rgba]);
+}
+sizer.onmessage = (e) => {
+  sizing = false;
+  if (e.data.id === jobId) show(e.data);
+  if (sizeNext) { const job = sizeNext; sizeNext = null; sendToSizer(job); }
+};
 
 worker.onmessage = (e) => {
   const m = e.data;
   if (m.id !== jobId) return;
+  if (!m.rgba) {
+    $("status").dataset.state = "done";
+    $("status-l").innerHTML = '<span class="warn">The drawing failed. Try a lower screen resolution.</span>';
+    return;
+  }
+  const d = plotSize();
+  if (d === m.W) { show(m); return; }
+  const { rgba, ...meta } = m;
+  const job = { type: "resize", rgba, n: m.W, m: d, color: m.color, meta };
+  if (sizing) sizeNext = job;
+  else sendToSizer(job);
+};
+
+function show(m) {
   if (plot.width !== m.W) { plot.width = plot.height = m.W; }
   ctx.putImageData(new ImageData(new Uint8ClampedArray(m.rgba), m.W, m.W), 0, 0);
   shownView = jobView;
@@ -918,6 +1039,7 @@ function render() {
   jobView = { ...state.view };
   $("status").dataset.state = "running";
   if (previewing) $("status-l").textContent = "Drawing…";
+  sizeNext = null;
   worker.postMessage({ ...jobMessage(state, state.res, state.points, jobView), id: jobId });
   drawOverlay();
 }
@@ -1000,6 +1122,7 @@ function startPreview() {
   previewing = true;
   // stop the drawing and keep what is on screen
   jobId++;
+  sizeNext = null;
   worker.postMessage({ type: "stop" });
   snapView = shownView;
   if (snapView) {
@@ -1217,6 +1340,9 @@ function changed(shapeChange) {
 
 // ---------- examples ----------
 const THUMB = 120;   // thumbnail size in pixels
+// Same points per pixel and exposure as the main view starts with, so a thumbnail is about
+// as bright as the picture it opens.
+const THUMB_POINTS = Math.round(state.points * (THUMB / state.res) ** 2);
 
 function buildGallery() {
   const g = $("gallery");
@@ -1259,8 +1385,8 @@ function renderThumbs() {
   let i = 0;
   const next = () => {
     if (i >= PRESETS.length) { tw.terminate(); return; }
-    const s = Object.assign(presetState(PRESETS[i]), { seed: 1, color: "white", scale: "log", exposure: 1.3 });
-    tw.postMessage({ ...jobMessage(s, THUMB, 60000, FULL), id: i + 1, quiet: true });
+    const s = Object.assign(presetState(PRESETS[i]), { seed: 1, color: "white", scale: "log", exposure: 1 });
+    tw.postMessage({ ...jobMessage(s, THUMB, THUMB_POINTS, FULL), id: i + 1, quiet: true });
   };
   tw.onmessage = (e) => {
     const m = e.data;
@@ -1382,6 +1508,7 @@ function init() {
   });
 
   bindZoom();
+  watchPlotSize();
   syncUI();
   syncZoom();
   render();
