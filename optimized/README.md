@@ -67,6 +67,11 @@ It is live at https://0danylo.github.io/chaos-game/optimized/web/.
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
 
+Another thread resizes each frame to the screen's own pixels, averaging light rather than pixel
+values. Left to the browser, a grainy picture shown at 90% or 110% of its size gets a faint grid
+about every 10 pixels (dots on some rows and columns stay sharp, the rest are split over two
+pixels and look dimmer), and the whole picture looks darker than it is.
+
 ### How zooming stays fast
 
 Zoomed in, almost every point of the plain chaos game lands outside the view: at x1000 on the
@@ -78,10 +83,14 @@ and each step of the chain plots one of them, picked with the probability the ru
 the chain's current state (the last vertex used and how many times in a row). That draws the same
 picture as the plain method, and nearly every point lands in view at any depth: 2 million points
 at x100,000 took 0.5 to 1.6 seconds in my tests. Shapes whose copies overlap a lot (large jumps,
-like example 41) can still run out of lists deep in and get slower there.
+like example 41) keep too many lists deep in, so the page stops refining them, the copies stay
+bigger than the view and fewer points land in it. Timing all 50 examples at x30, x1000 and
+x30,000, most views took about a second for 2 million points; examples 16, 22, 24, 40, 41, 44
+and 47 took from 4 seconds to several minutes at the deepest of those, and the Avoid circle
+examples (7, 8, 9, 49) about 100 seconds already at x30.
 
 Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
 against 0.04 to 0.57 for a region shifted by 2%). Avoid circle, and "blocked picks still count"
-with more than 1 same pick in a row, do not fit this form and use the plain method, which stops
-after 20 seconds when zoomed far in. At full zoom out the page draws exactly the same pixels as
+with more than 1 same pick in a row, do not fit this form and use the plain method. A zoomed
+drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
 before zoom was added.
