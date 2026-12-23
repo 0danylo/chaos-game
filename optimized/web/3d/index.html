@@ -61,7 +61,7 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .lede a { color: var(--accent); white-space: nowrap; }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
-section { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
+section { display: flex; flex-direction: column; gap: 9px; padding-top: 6px; }
 h2 {
   margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
@@ -129,9 +129,6 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
 .thumb[aria-pressed="true"] { border-color: var(--accent); }
 .example-name { margin: 0; font-size: 13px; }
 
-details > summary { cursor: pointer; font-weight: 500; }
-details[open] > summary { margin-bottom: 10px; }
-details > div { display: flex; flex-direction: column; gap: 10px; }
 .foot { font-size: 12px; color: var(--muted); margin: 0; }
 .foot a { color: var(--accent); }
 
@@ -179,7 +176,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
   <aside class="panel">
     <header>
       <div class="title"><a class="up" href="https://0danylo.github.io/">Projects</a><span class="sep" aria-hidden="true">/</span><h1>Chaos game in 3D</h1></div>
-      <p class="lede">Pick a corner of a solid at random, move part of the way to it, leave a dot, and repeat. Drag to turn it, scroll or pinch to zoom. <a href="../index.html">Back to 2D</a></p>
+      <p class="lede">Pick a corner of a solid at random, move part of the way to it, leave a dot, and repeat.</p>
     </header>
 
     <section>
@@ -220,7 +217,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       <div class="line">
         <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
         <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
-        <input type="number" id="jump" min="1.01" max="10" step="0.001">
+        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
       </div>
     </section>
 
@@ -228,20 +225,20 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       <h2>Drawing</h2>
       <div class="row three">
         <div class="field">
-          <span class="lab"><label for="look">Look</label><button class="info" type="button" aria-label="About the look" data-tip="Solid shows the nearest points, shaded so you can see edges and holes. Glow adds up every point, so you can see inside.">?</button></span>
+          <span class="lab"><label for="look">Look</label><button class="info" type="button" aria-label="About the look" data-tip="Dots draws every point as a small round dot. Glow counts the points in each square of a grid, so dense parts are brighter and you can see inside.">?</button></span>
           <select id="look">
-            <option value="solid">Solid</option>
+            <option value="dots">Dots</option>
             <option value="glow">Glow</option>
           </select>
         </div>
         <div class="field">
           <label for="points">Points</label>
           <select id="points">
-            <option value="500000">0.5 million</option>
             <option value="1000000">1 million</option>
             <option value="2000000">2 million</option>
             <option value="5000000">5 million</option>
             <option value="10000000">10 million</option>
+            <option value="20000000">20 million</option>
           </select>
         </div>
         <div class="field">
@@ -254,35 +251,42 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       </div>
       <div class="checks">
         <label class="check"><input type="checkbox" id="spin"> Spin</label>
-        <label class="check"><input type="checkbox" id="edges"> Show edges</label>
-        <span class="lab" id="depth-field"><label class="check"><input type="checkbox" id="depth"> Depth shading</label><button class="info" type="button" aria-label="About depth shading" data-tip="Points farther away are drawn dimmer, so it is easier to see which side is in front.">?</button></span>
+        <label class="check"><input type="checkbox" id="edges"> Show edges and vertices</label>
+        <span class="lab"><label class="check"><input type="checkbox" id="depth"> Depth shading</label><button class="info" type="button" aria-label="About depth shading" data-tip="Points farther away are drawn dimmer, so it is easier to see which side is in front.">?</button></span>
+      </div>
+      <div class="row" id="glow-fields">
+        <div class="field">
+          <span class="lab"><label for="res">Resolution</label><button class="info" type="button" aria-label="About resolution" data-tip="The size of the grid the points are counted in. Fewer squares look brighter and smoother for the same points.">?</button></span>
+          <select id="res">
+            <option value="500">500 px</option>
+            <option value="800">800 px</option>
+            <option value="1000">1000 px</option>
+            <option value="1500">1500 px</option>
+            <option value="2000">2000 px</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Linear shows where points pile up. Log shows faint detail.">?</button></span>
+          <select id="scale">
+            <option value="linear">Linear</option>
+            <option value="log">Log</option>
+          </select>
+        </div>
+      </div>
+      <div class="line">
+        <label for="exposure">Exposure</label>
+        <input type="range" id="exposure" min="0.25" max="6" step="0.05">
+        <span class="readout" id="exposure-out"></span>
+      </div>
+      <div class="line">
+        <label for="seed">Seed</label>
+        <input type="number" id="seed" min="0" step="1">
+        <button class="btn" id="reseed" type="button">New</button>
       </div>
       <div class="line" id="save-field" hidden>
-        <span class="lab">Image<button class="info" type="button" aria-label="About saving" data-tip="Saves the view as it is on screen, at the screen's resolution.">?</button></span>
+        <span class="lab">Image</span>
         <button class="btn" id="save" type="button" style="grid-column: span 2">Save PNG</button>
       </div>
-      <details>
-        <summary>More options</summary>
-        <div>
-          <div class="line" id="scale-field">
-            <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Log shows faint detail. Linear shows where points pile up.">?</button></span>
-            <select id="scale" style="grid-column: span 2">
-              <option value="log">Log</option>
-              <option value="linear">Linear</option>
-            </select>
-          </div>
-          <div class="line">
-            <label for="exposure">Exposure</label>
-            <input type="range" id="exposure" min="0.25" max="6" step="0.05">
-            <span class="readout" id="exposure-out"></span>
-          </div>
-          <div class="line">
-            <span class="lab"><label for="seed">Seed</label><button class="info" type="button" aria-label="About the seed" data-tip="The same seed and settings always draw the same points.">?</button></span>
-            <input type="number" id="seed" min="0" step="1">
-            <button class="btn" id="reseed" type="button">New</button>
-          </div>
-        </div>
-      </details>
     </section>
 
     <p class="foot"><a href="https://github.com/0danylo/chaos-game">Source code on GitHub</a></p>
@@ -370,7 +374,7 @@ function game(m, count, put) {
 }
 
 async function makePoints(m) {
-  const id = m.id, CHUNK = 1 << 18;
+  const id = m.id, CHUNK = Math.max(1 << 18, Math.ceil(m.points / 12));
   let out = null;
   const put = (x, y, z, j, i) => {
     const o = i * 4;
@@ -394,21 +398,16 @@ async function makePoints(m) {
   }
 }
 
-// Eye-dome lighting: a point is darker where the points around it on screen are nearer the
-// eye, which brings out edges and hollows. Depths are distances from the eye.
-const RING = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-const EDL = 40;
-
 // A small still picture through the given camera, drawn the same way as the view.
 function thumb(m) {
-  const W = m.W, M = m.mvp, N = W * W, solid = m.look === "solid", dot = m.dot || 1, h = dot / 2;
+  const W = m.W, M = m.mvp, N = W * W, dots = m.look !== "glow", dot = m.dot || 1, h = dot / 2;
   const count = new Uint32Array(N), near = new Float32Array(N).fill(Infinity);
   const run = game(m, { burn: 64 }, (x, y, z) => {
     const cw = M[3] * x + M[7] * y + M[11] * z + M[15];
     const sx = ((M[0] * x + M[4] * y + M[8] * z + M[12]) / cw * 0.5 + 0.5) * W;
     const sy = (0.5 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / cw * 0.5) * W;
     if (sx >= 0 && sx < W && sy >= 0 && sy < W) count[(sy | 0) * W + (sx | 0)]++;
-    if (!solid) return;
+    if (!dots) return;
     // a dot covers the pixels whose centers are within half its size, as in WebGL
     const x0 = Math.max(0, Math.round(sx - h)), x1 = Math.min(W, Math.round(sx + h));
     const y0 = Math.max(0, Math.round(sy - h)), y1 = Math.min(W, Math.round(sy + h));
@@ -419,26 +418,19 @@ function thumb(m) {
   });
   run(m.points);
   const v = new Float32Array(N);
-  if (solid) {
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-      const k = y * W + x, d = near[k];
+  if (dots) {
+    // the nearest dot in each pixel, dimmer toward the back with depth shading
+    for (let k = 0; k < N; k++) {
+      const d = near[k];
       if (d === Infinity) continue;
-      const z = Math.log2(d);
-      let sum = 0;
-      for (const [dx, dy] of RING) {
-        const X = x + Math.round(dx * dot * (dx && dy ? Math.SQRT1_2 : 1)), Y = y + Math.round(dy * dot * (dx && dy ? Math.SQRT1_2 : 1));
-        if (X < 0 || Y < 0 || X >= W || Y >= W) continue;
-        const e = near[Y * W + X];
-        if (e !== Infinity) sum += Math.max(0, z - Math.log2(e));
-      }
       const t = Math.min(1, Math.max(0, (d - (m.dist - m.rad)) / (2 * m.rad)));
-      v[k] = Math.exp(-sum * EDL) * (1 - 0.55 * t);
+      v[k] = m.depth ? 1 - 0.7 * t : 1;
     }
   } else {
     let max = 0;
     for (let i = 0; i < N; i++) if (count[i] > max) max = count[i];
     const lm = Math.log1p(max || 1);
-    for (let i = 0; i < N; i++) v[i] = Math.log1p(count[i]) / lm;
+    for (let i = 0; i < N; i++) v[i] = m.scale === "log" ? Math.log1p(count[i]) / lm : count[i] / (max || 1);
   }
   const rgba = new Uint8ClampedArray(N * 4);
   for (let i = 0; i < N; i++) {
@@ -542,9 +534,12 @@ function dimension(s, sh) {
   return Math.min(3, Math.log(grow) / -Math.log(1 - 1 / s.jump));
 }
 
+// Dot size in pixels. Flat fractals get the smallest dots; for ones that fill more of space,
+// fewer points land on the near side, so the dots grow until it closes up. Fewer points
+// (as while turning) also means bigger dots.
 function dotFor(width, zoom, n, dim) {
   if (!(dim > 0)) return 1;
-  return Math.min(12, Math.max(1, Math.round(0.76 * width * Math.sqrt(zoom) * n ** (-1 / dim))));
+  return Math.min(8, Math.max(1, 0.55 * width * Math.sqrt(zoom) * n ** (-1 / dim)));
 }
 
 function vertexColors(V) {
@@ -583,10 +578,10 @@ function exampleName(e) {
 
 const settingsOf = (e) => ({ shape: e.shape, mid: !!e.mid, faces: !!e.faces, center: !!e.center, rule: e.rule || "any", jump: e.jump });
 
-const stillMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const state = Object.assign(settingsOf(EXAMPLES[0]), {
-  example: 0, points: 2000000, color: "white", scale: "log", exposure: 1, seed: 1,
-  look: "solid", spin: !stillMotion, edges: false, depth: true,
+  example: 0, points: matchMedia("(pointer: coarse)").matches ? 5000000 : 10000000, res: 1000,
+  color: "white", scale: "linear", exposure: 1, seed: 1,
+  look: "dots", spin: false, edges: false, depth: true,
 });
 
 // ---------- camera ----------
@@ -617,10 +612,11 @@ function matrices(radius, c) {
 }
 
 // ---------- WebGL ----------
-const EDL = 40;   // how dark hollows get in the solid look
 const canvas = $("view");
 const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: false });
 
+// Points: x, y, z from 0 to 1 across the bounding cube, and the vertex each one moved toward.
+// Brightness is 1 at the near side of the shape and 1 - u_fade at the far side.
 const POINT_VS = `#version 300 es
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in uint a_col;
@@ -636,90 +632,118 @@ void main() {
   c.xy = c.xy * u_zoom + u_pan * c.w;
   gl_Position = c;
   gl_PointSize = u_size;
-  // nearest side of the shape 0, farthest 1
   float t = clamp((-(u_mv * p).z - (u_dist - u_rad)) / (2.0 * u_rad), 0.0, 1.0);
   float w = (1.0 - u_fade * t) * u_gain;
   v_c = vec4((u_color ? u_colors[a_col] : vec3(1.0)) * w, w);
 }`;
+// round dots with soft edges (u_round), or one whole pixel per point for counting
 const POINT_FS = `#version 300 es
 precision highp float;
+uniform bool u_round;
+uniform float u_size;
 in vec4 v_c;
 out vec4 o;
-void main() { o = v_c; }`;
+void main() {
+  float a = 1.0;
+  if (u_round) {
+    a = clamp(u_size * 0.5 + 0.5 - length(gl_PointCoord - 0.5) * u_size, 0.0, 1.0);
+    if (a <= 0.0) discard;
+  }
+  o = v_c * a;
+}`;
 
 const FULL_VS = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
-// largest count in each 4 x 4 block, written to every channel
+// largest count in each 4 x 4 block (from channel u_chan)
 const MAX_FS = `#version 300 es
 precision highp float;
 uniform highp sampler2D u_src;
 uniform ivec2 u_size;
+uniform int u_chan;
 out vec4 o;
 void main() {
   ivec2 base = ivec2(gl_FragCoord.xy) * 4;
   float m = 0.0;
   for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
     ivec2 q = base + ivec2(i, j);
-    if (q.x < u_size.x && q.y < u_size.y) m = max(m, texelFetch(u_src, q, 0).a);
+    if (q.x < u_size.x && q.y < u_size.y) m = max(m, texelFetch(u_src, q, 0)[u_chan]);
   }
   o = vec4(m);
 }`;
-// hit counts to brightness, like the 2D explorer
-const TONE_FS = `#version 300 es
+// Grid counts to brightness, like the 2D explorer, then onto the screen: a screen pixel
+// smaller than a grid square blends the nearest squares, a bigger one averages the squares
+// it covers. Both in linear light, so resizing does not change how bright it looks.
+const GRID_FS = `#version 300 es
 precision highp float;
 uniform highp sampler2D u_acc, u_max;
 uniform bool u_log, u_color;
-uniform float u_exposure, u_unit;
+uniform float u_exposure, u_unit, u_k;
+uniform ivec2 u_grid;
 out vec4 o;
-void main() {
-  vec4 a = texelFetch(u_acc, ivec2(gl_FragCoord.xy), 0) * u_unit;
-  float m = texelFetch(u_max, ivec2(0), 0).a * u_unit;
-  float v = 0.0;
-  if (a.a > 0.0 && m > 0.0) v = u_log ? log(1.0 + a.a) / log(1.0 + m) : a.a / m;
+float top;
+vec3 cell(ivec2 q) {
+  vec4 a = texelFetch(u_acc, clamp(q, ivec2(0), u_grid - 1), 0) * u_unit;
+  float c = u_color ? a.a : a.r, v = 0.0;
+  if (c > 0.0 && top > 0.0) v = u_log ? log(1.0 + c) / log(1.0 + top) : c / top;
   v = min(v * u_exposure, 1.0);
-  o = vec4(u_color ? a.rgb / max(a.a, 1e-6) * v : vec3(v), 1.0);
-}`;
-// Solid look: the nearest point in each pixel, with eye-dome lighting and some fog.
-const EDL_FS = `#version 300 es
-precision highp float;
-uniform highp sampler2D u_col, u_dep;
-uniform float u_near, u_far, u_dist, u_rad, u_exposure, u_r;
-out vec4 o;
-float eye(float d) { return 2.0 * u_near * u_far / (u_far + u_near - (d * 2.0 - 1.0) * (u_far - u_near)); }
+  return pow(u_color ? a.rgb / max(a.a, 1e-6) * v : vec3(v), vec3(2.2));
+}
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy), top = textureSize(u_dep, 0) - 1;
-  float d = texelFetch(u_dep, p, 0).r;
-  if (d >= 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  float e = eye(d), z = log2(e), sum = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * 0.7853982;
-    ivec2 q = clamp(p + ivec2(round(vec2(cos(a), sin(a)) * u_r)), ivec2(0), top);
-    float n = texelFetch(u_dep, q, 0).r;
-    if (n < 1.0) sum += max(0.0, z - log2(eye(n)));
+  top = texelFetch(u_max, ivec2(0), 0).r * u_unit;
+  vec2 p = floor(gl_FragCoord.xy);
+  vec3 sum = vec3(0.0);
+  if (u_k <= 1.0) {
+    vec2 g = (p + 0.5) * u_k - 0.5, f = fract(g);
+    ivec2 b = ivec2(floor(g));
+    sum = mix(mix(cell(b), cell(b + ivec2(1, 0)), f.x), mix(cell(b + ivec2(0, 1)), cell(b + ivec2(1, 1)), f.x), f.y);
+  } else {
+    vec2 lo = p * u_k, hi = lo + u_k;
+    ivec2 a0 = ivec2(floor(lo)), a1 = ivec2(ceil(hi)) - 1;
+    float total = 0.0;
+    for (int j = 0; j < 5; j++) {
+      int y = a0.y + j;
+      if (y > a1.y) break;
+      float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
+      for (int i = 0; i < 5; i++) {
+        int x = a0.x + i;
+        if (x > a1.x) break;
+        float w = (min(hi.x, float(x + 1)) - max(lo.x, float(x))) * wy;
+        sum += cell(ivec2(x, y)) * w;
+        total += w;
+      }
+    }
+    sum /= max(total, 1e-6);
   }
-  float t = clamp((e - (u_dist - u_rad)) / (2.0 * u_rad), 0.0, 1.0);
-  float v = exp(-sum * ${EDL}.0) * (1.0 - 0.55 * t) * u_exposure;
-  o = vec4(min(texelFetch(u_col, p, 0).rgb * v, 1.0), 1.0);
+  o = vec4(pow(sum, vec3(1.0 / 2.2)), 1.0);
 }`;
-const LINE_VS = `#version 300 es
+// the solid's edges (lines) and the game's vertices (round dots)
+const GUIDE_VS = `#version 300 es
 layout(location = 0) in vec3 a_pos;
 uniform mat4 u_mvp;
-uniform float u_zoom;
+uniform float u_zoom, u_size;
 uniform vec2 u_pan;
 void main() {
   vec4 c = u_mvp * vec4(a_pos, 1.0);
   c.xy = c.xy * u_zoom + u_pan * c.w;
   gl_Position = c;
+  gl_PointSize = u_size;
 }`;
-const LINE_FS = `#version 300 es
+const GUIDE_FS = `#version 300 es
 precision highp float;
+uniform bool u_round;
+uniform float u_size;
+uniform vec4 u_rgba;
 out vec4 o;
-void main() { o = vec4(0.63, 0.78, 0.88, 0.4); }`;
+void main() {
+  float a = 1.0;
+  if (u_round) a = clamp(u_size * 0.5 + 0.5 - length(gl_PointCoord - 0.5) * u_size, 0.0, 1.0);
+  o = vec4(u_rgba.rgb, u_rgba.a * a);
+}`;
 
-let glx = null;   // programs, buffers and targets
+let glx = null;   // programs, buffers and grid textures
 
 function program(vs, fs) {
   const p = gl.createProgram();
@@ -742,19 +766,20 @@ function program(vs, fs) {
 }
 
 function setupGL() {
-  // Hit counts add up in a float texture where the browser allows it; otherwise in 8 bits,
-  // where a pixel tops out at 64 hits.
+  // Glow counts add up in float textures where the browser allows it. Half floats stop
+  // counting exactly past 2048 hits; the 8-bit fallback tops out at 64.
   const cbf = gl.getExtension("EXT_color_buffer_float");
   const half = cbf || gl.getExtension("EXT_color_buffer_half_float");
   const f32 = cbf && gl.getExtension("EXT_float_blend");
-  const fmt = f32 ? [gl.RGBA32F, gl.FLOAT] : half ? [gl.RGBA16F, gl.HALF_FLOAT] : [gl.RGBA8, gl.UNSIGNED_BYTE];
+  const kind = f32 ? [gl.R32F, gl.RGBA32F, gl.FLOAT] : half ? [gl.R16F, gl.RGBA16F, gl.HALF_FLOAT] : [gl.R8, gl.RGBA8, gl.UNSIGNED_BYTE];
   glx = {
-    fmt, unit: half ? 1 : 64,
-    points: program(POINT_VS, POINT_FS), max: program(FULL_VS, MAX_FS),
-    tone: program(FULL_VS, TONE_FS), line: program(LINE_VS, LINE_FS), edl: program(FULL_VS, EDL_FS),
+    kind, unit: half ? 1 : 64,
+    points: program(POINT_VS, POINT_FS), max: program(FULL_VS, MAX_FS), grid: program(FULL_VS, GRID_FS),
+    guide: program(GUIDE_VS, GUIDE_FS),
     vao: gl.createVertexArray(), vbo: gl.createBuffer(), cap: 0, count: 0,
     lineVao: gl.createVertexArray(), lineVbo: gl.createBuffer(), lineCount: 0,
-    empty: gl.createVertexArray(), targets: null, solid: null,
+    vertVao: gl.createVertexArray(), vertVbo: gl.createBuffer(), vertCount: 0,
+    empty: gl.createVertexArray(), targets: null, key: "",
   };
   gl.bindVertexArray(glx.vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, glx.vbo);
@@ -762,17 +787,19 @@ function setupGL() {
   gl.vertexAttribPointer(0, 3, gl.UNSIGNED_SHORT, true, 8, 0);
   gl.enableVertexAttribArray(1);
   gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_SHORT, 8, 6);
-  gl.bindVertexArray(glx.lineVao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, glx.lineVbo);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+  for (const [vao, vbo] of [[glx.lineVao, glx.lineVbo], [glx.vertVao, glx.vertVbo]]) {
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+  }
   gl.bindVertexArray(null);
 }
 
-function texture(w, h) {
+function texture(w, h, internal, format, type) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, glx.fmt[0], w, h, 0, gl.RGBA, glx.fmt[1], null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
   const fb = gl.createFramebuffer();
@@ -781,37 +808,23 @@ function texture(w, h) {
   return { t, fb, w, h };
 }
 
-function plainTexture(internal, w, h, format, type) {
-  const t = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
-  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-  return t;
-}
-
-// Glow: the count texture at the canvas size, then smaller ones for finding the largest count.
-// Solid: a color and a depth texture at the canvas size.
-function makeTargets(w, h) {
+// The grid for the glow look, at the chosen resolution (one channel for white, four with
+// vertex colors), then smaller ones for finding the largest count.
+function gridTargets() {
+  const color = state.color === "vertex", key = state.res + (color ? "c" : "w");
+  if (glx.key === key) return glx.targets;
   if (glx.targets) for (const x of glx.targets) { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.fb); }
-  if (glx.solid) { gl.deleteTexture(glx.solid.col); gl.deleteTexture(glx.solid.dep); gl.deleteFramebuffer(glx.solid.fb); }
-  const S = { w, h, col: plainTexture(gl.RGBA8, w, h, gl.RGBA, gl.UNSIGNED_BYTE),
-    dep: plainTexture(gl.DEPTH_COMPONENT32F, w, h, gl.DEPTH_COMPONENT, gl.FLOAT), fb: gl.createFramebuffer() };
-  gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, S.col, 0);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, S.dep, 0);
-  glx.solid = S;
-  const list = [texture(w, h)];
-  while (w > 1 || h > 1) { w = Math.ceil(w / 4); h = Math.ceil(h / 4); list.push(texture(w, h)); }
+  const [one, four, type] = glx.kind;
+  let w = state.res;
+  const list = [color ? texture(w, w, four, gl.RGBA, type) : texture(w, w, one, gl.RED, type)];
+  while (w > 1) { w = Math.ceil(w / 4); list.push(texture(w, w, one, gl.RED, type)); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   glx.targets = list;
+  glx.key = key;
+  return list;
 }
 
-// Dot size in the solid look. Flat fractals keep 1 pixel dots; for ones that fill more of
-// space, few points land on the near surface, so the dots grow until it closes up.
-const dotSize = () => dotFor(canvas.width, cam.zoom, state.points, current.dim);
-
-function drawPoints(mv, mvp, d, solid) {
+function drawPoints(mv, mvp, d, n, size, gain, round) {
   const P = glx.points, sh = current;
   gl.useProgram(P.p);
   gl.uniformMatrix4fv(P.u.u_mvp, false, mvp);
@@ -820,135 +833,151 @@ function drawPoints(mv, mvp, d, solid) {
   gl.uniform2f(P.u.u_pan, cam.px, cam.py);
   gl.uniform1f(P.u.u_dist, d);
   gl.uniform1f(P.u.u_rad, sh.radius);
-  gl.uniform1f(P.u.u_fade, !solid && state.depth ? 0.7 : 0);
-  gl.uniform1f(P.u.u_gain, solid ? 1 : 1 / glx.unit);
-  gl.uniform1f(P.u.u_size, solid ? dotSize() : 1);
+  gl.uniform1f(P.u.u_fade, state.depth ? 0.7 : 0);
+  gl.uniform1f(P.u.u_gain, gain);
+  gl.uniform1f(P.u.u_size, size);
+  gl.uniform1i(P.u.u_round, round ? 1 : 0);
   gl.uniform1i(P.u.u_color, state.color === "vertex" ? 1 : 0);
   gl.uniform3fv(P.u.u_colors, sh.colors);
   gl.bindVertexArray(glx.vao);
-  gl.drawArrays(gl.POINTS, 0, glx.count);
+  gl.drawArrays(gl.POINTS, 0, n);
 }
 
-function draw() {
-  if (!glx || !glx.targets) return;
-  const sh = current;
-  const { mv, mvp, d, n, f } = matrices(sh.radius, cam);
-  if (state.look === "solid") drawSolid(mv, mvp, d, n, f);
-  else drawGlow(mv, mvp, d);
-  drawEdges(mvp);
+// Draws the first n points (all of them unless the view is moving).
+function draw(n = glx ? glx.count : 0) {
+  if (!glx || !current) return;
+  const { mv, mvp, d } = matrices(current.radius, cam);
+  if (state.look === "glow") drawGlow(mv, mvp, d, n);
+  else drawDots(mv, mvp, d, n);
+  drawGuides(mvp);
 }
 
-function drawSolid(mv, mvp, d, n, f) {
-  const S = glx.solid;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb);
-  gl.viewport(0, 0, S.w, S.h);
-  gl.clearColor(0, 0, 0, 0);
-  gl.clearDepth(1);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  if (glx.count) {
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LESS);
-    drawPoints(mv, mvp, d, true);
-    gl.disable(gl.DEPTH_TEST);
-  }
+// Dots: each point a round dot. Where dots overlap the brightest shows, which with depth
+// shading is the nearest one.
+function drawDots(mv, mvp, d, n) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, canvas.width, canvas.height);
-  const E = glx.edl;
-  gl.useProgram(E.p);
-  gl.bindVertexArray(glx.empty);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, S.col);
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, S.dep);
-  gl.uniform1i(E.u.u_col, 0);
-  gl.uniform1i(E.u.u_dep, 1);
-  gl.uniform1f(E.u.u_near, n);
-  gl.uniform1f(E.u.u_far, f);
-  gl.uniform1f(E.u.u_dist, d);
-  gl.uniform1f(E.u.u_rad, current.radius);
-  gl.uniform1f(E.u.u_exposure, state.exposure);
-  gl.uniform1f(E.u.u_r, dotSize());
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.activeTexture(gl.TEXTURE0);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!n) return;
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.MAX);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  drawPoints(mv, mvp, d, n, dotFor(canvas.width, cam.zoom, n, current.dim), state.exposure, true);
+  gl.blendEquation(gl.FUNC_ADD);
+  gl.disable(gl.BLEND);
 }
 
-function drawGlow(mv, mvp, d) {
-  const [acc] = glx.targets;
+function drawGlow(mv, mvp, d, n) {
+  const targets = gridTargets(), [acc] = targets;
 
-  // 1. add up the points
+  // 1. count the points in each grid square
   gl.bindFramebuffer(gl.FRAMEBUFFER, acc.fb);
   gl.viewport(0, 0, acc.w, acc.h);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  if (glx.count) {
+  if (n) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    drawPoints(mv, mvp, d, false);
+    drawPoints(mv, mvp, d, n, 1, 1 / glx.unit, false);
     gl.disable(gl.BLEND);
   }
 
-  // 2. the largest count, by shrinking 4 x 4 at a time down to one pixel
-  gl.useProgram(glx.max.p);
+  // 2. the largest count, by shrinking 4 x 4 at a time down to one square
+  const M = glx.max;
+  gl.useProgram(M.p);
   gl.bindVertexArray(glx.empty);
   gl.activeTexture(gl.TEXTURE0);
-  for (let i = 1; i < glx.targets.length; i++) {
-    const src = glx.targets[i - 1], dst = glx.targets[i];
+  gl.uniform1i(M.u.u_src, 0);
+  for (let i = 1; i < targets.length; i++) {
+    const src = targets[i - 1], dst = targets[i];
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
     gl.viewport(0, 0, dst.w, dst.h);
     gl.bindTexture(gl.TEXTURE_2D, src.t);
-    gl.uniform1i(glx.max.u.u_src, 0);
-    gl.uniform2i(glx.max.u.u_size, src.w, src.h);
+    gl.uniform2i(M.u.u_size, src.w, src.h);
+    gl.uniform1i(M.u.u_chan, i === 1 && state.color === "vertex" ? 3 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  // 3. counts to brightness, on the screen
+  // 3. counts to brightness, resized onto the screen
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, canvas.width, canvas.height);
-  const T = glx.tone;
-  gl.useProgram(T.p);
+  const G = glx.grid;
+  gl.useProgram(G.p);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, acc.t);
   gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, glx.targets[glx.targets.length - 1].t);
-  gl.uniform1i(T.u.u_acc, 0);
-  gl.uniform1i(T.u.u_max, 1);
-  gl.uniform1i(T.u.u_log, state.scale === "log" ? 1 : 0);
-  gl.uniform1i(T.u.u_color, state.color === "vertex" ? 1 : 0);
-  gl.uniform1f(T.u.u_exposure, state.exposure);
-  gl.uniform1f(T.u.u_unit, glx.unit);
+  gl.bindTexture(gl.TEXTURE_2D, targets[targets.length - 1].t);
+  gl.uniform1i(G.u.u_acc, 0);
+  gl.uniform1i(G.u.u_max, 1);
+  gl.uniform1i(G.u.u_log, state.scale === "log" ? 1 : 0);
+  gl.uniform1i(G.u.u_color, state.color === "vertex" ? 1 : 0);
+  gl.uniform1f(G.u.u_exposure, state.exposure);
+  gl.uniform1f(G.u.u_unit, glx.unit);
+  gl.uniform1f(G.u.u_k, acc.w / canvas.width);
+  gl.uniform2i(G.u.u_grid, acc.w, acc.h);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.activeTexture(gl.TEXTURE0);
 }
 
-function drawEdges(mvp) {
-  if (state.edges && glx.lineCount) {
-    const L = glx.line;
-    gl.useProgram(L.p);
-    gl.uniformMatrix4fv(L.u.u_mvp, false, mvp);
-    gl.uniform1f(L.u.u_zoom, cam.zoom);
-    gl.uniform2f(L.u.u_pan, cam.px, cam.py);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(glx.lineVao);
-    gl.drawArrays(gl.LINES, 0, glx.lineCount);
-    gl.disable(gl.BLEND);
-  }
+function drawGuides(mvp) {
+  if (!state.edges) return;
+  const L = glx.guide, dpr = window.devicePixelRatio || 1;
+  gl.useProgram(L.p);
+  gl.uniformMatrix4fv(L.u.u_mvp, false, mvp);
+  gl.uniform1f(L.u.u_zoom, cam.zoom);
+  gl.uniform2f(L.u.u_pan, cam.px, cam.py);
+  gl.enable(gl.BLEND);
+  gl.blendEquation(gl.FUNC_ADD);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform1i(L.u.u_round, 0);
+  gl.uniform4f(L.u.u_rgba, 0.63, 0.78, 0.88, 0.4);
+  gl.bindVertexArray(glx.lineVao);
+  gl.drawArrays(gl.LINES, 0, glx.lineCount);
+  gl.uniform1i(L.u.u_round, 1);
+  gl.uniform1f(L.u.u_size, 8 * dpr);
+  gl.uniform4f(L.u.u_rgba, 0.7, 0.85, 0.95, 0.95);
+  gl.bindVertexArray(glx.vertVao);
+  gl.drawArrays(gl.POINTS, 0, glx.vertCount);
+  gl.disable(gl.BLEND);
   gl.bindVertexArray(null);
 }
 
-// Draws on the next frame; keeps going while the shape spins.
-let frameAsked = false, lastFrame = 0;
+// While the view moves (turning, zooming, spinning, points still arriving) each frame draws
+// only as many points as keep it smooth; the first points of the game are a fair sample of
+// all of them. Shortly after it stops, every point is drawn.
+const coarse = matchMedia("(pointer: coarse)").matches;
+let budget = coarse ? 2e6 : 5e6;
+let frameAsked = false, lastFrame = 0, lastDraw = 0, settleTimer = 0, busyUntil = 0, loading = false;
+
 function redraw() {
   if (frameAsked) return;
   frameAsked = true;
   requestAnimationFrame(frame);
 }
+// call when the view changed: draw lightly now, fully once it has been still for a moment
+function nudge() {
+  busyUntil = performance.now() + 150;
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(redraw, 170);
+  redraw();
+}
+const isMoving = () => loading || state.spin || pointers.size > 0 || performance.now() < busyUntil;
+
 function frame(t) {
   frameAsked = false;
   const dt = lastFrame ? Math.min(0.1, (t - lastFrame) / 1000) : 0;
   lastFrame = t;
   if (state.spin && !pointers.size) cam.yaw += dt * 0.3;
-  draw();
+  const moving = isMoving();
+  // frames that come slower than the screen means the GPU is behind: draw fewer points
+  const gap = t - lastDraw;
+  if (moving && gap < 150) {
+    if (gap > 40) budget = Math.max(3e5, budget * 0.8);
+    else if (gap < 22) budget = Math.min(1e8, budget * 1.05);
+  }
+  lastDraw = t;
+  draw(moving ? Math.min(glx.count, Math.round(budget)) : glx.count);
   if (state.spin) redraw();
   else lastFrame = 0;
 }
@@ -988,6 +1017,11 @@ function generate() {
   gl.bindBuffer(gl.ARRAY_BUFFER, glx.lineVbo);
   gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
   glx.lineCount = current.edges.length * 2;
+  // every vertex the game picks from, extras included
+  gl.bindBuffer(gl.ARRAY_BUFFER, glx.vertVbo);
+  gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from(current.v.flat().map((x) => x / current.R)), gl.STATIC_DRAW);
+  glx.vertCount = current.V;
+  loading = true;
   lastMs = null;
   statusRight();
   $("status").dataset.state = "running";
@@ -1020,6 +1054,7 @@ function onPoints(e) {
   if (stuck) $("status-l").innerHTML = `<span class="warn">${stuck}</span>`;
   else $("status-l").textContent = done ? `${m.total.toLocaleString()} points` : `Drawing… ${Math.round(glx.count / m.total * 100)}%`;
   if (done) { lastMs = m.ms; statusRight(); }
+  loading = !done;
   redraw();
 }
 
@@ -1032,7 +1067,6 @@ function watchSize() {
     const d = box && Math.abs(box.inlineSize - est) <= 1 ? box.inlineSize : Math.round(est);
     if (!d || d === canvas.width) return;
     canvas.width = canvas.height = d;
-    makeTargets(d, d);
     draw();
   });
   try { ro.observe(canvas, { box: "device-pixel-content-box" }); } catch { ro.observe(canvas); }
@@ -1043,10 +1077,17 @@ const square = $("square");
 const pointers = new Map();
 const clampZoom = (z) => Math.min(20, Math.max(0.5, z));
 
+// The shape's center stays within this distance of the view's center (1 is the edge), times
+// the zoom, so moving the view or zooming toward a spot never takes the shape off screen.
+const PAN_MAX = 0.2;
+
 function moved() {
+  const lim = PAN_MAX * Math.max(1, cam.zoom);
+  cam.px = Math.max(-lim, Math.min(lim, cam.px));
+  cam.py = Math.max(-lim, Math.min(lim, cam.py));
   $("view-reset").hidden = false;
   statusRight();
-  redraw();
+  nudge();
 }
 
 // zooms by z keeping the point at screen position (nx, ny), from -1 to 1, in place
@@ -1112,7 +1153,7 @@ function bindView() {
   });
   const end = (e) => {
     if (!pointers.delete(e.pointerId)) return;
-    if (!pointers.size) square.classList.remove("dragging");
+    if (!pointers.size) { square.classList.remove("dragging"); nudge(); }
   };
   square.addEventListener("pointerup", end);
   square.addEventListener("pointercancel", end);
@@ -1190,9 +1231,11 @@ function bindTips() {
 
 // ---------- controls ----------
 const pct = (x) => (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%";
+// the jump as entered, up to 10 decimals
+const fmtJump = (x) => String(+x.toFixed(10));
 
 function ruleText() {
-  const move = `move 1/${+state.jump.toFixed(3)} (${pct(1 / state.jump)}) of the way to it`;
+  const move = `move 1/${fmtJump(state.jump)} (${pct(1 / state.jump)}) of the way to it`;
   if (state.rule === "norepeat") return `Pick a vertex at random, but never the same one twice in a row, and ${move}.`;
   if (state.rule === "noneighbor") return `Pick a vertex at random, but never a neighbor of the last one (a vertex at the shortest distance from it), and ${move}.`;
   return `Pick any vertex at random and ${move}. Plot the point and repeat.`;
@@ -1208,7 +1251,8 @@ function syncUI() {
   $("points").value = state.points;
   $("color").value = state.color;
   $("look").value = state.look;
-  $("depth-field").hidden = $("scale-field").hidden = state.look === "solid";
+  $("glow-fields").hidden = state.look !== "glow";
+  $("res").value = state.res;
   $("spin").checked = state.spin;
   $("edges").checked = state.edges;
   $("depth").checked = state.depth;
@@ -1217,7 +1261,7 @@ function syncUI() {
   $("exposure-out").textContent = `×${state.exposure.toFixed(2)}`;
   $("seed").value = state.seed;
   $("rule-info").dataset.tip = ruleText();
-  $("jump-info").dataset.tip = `Each step moves 1/${+state.jump.toFixed(3)} (${pct(1 / state.jump)}) of the way to the picked vertex.`;
+  $("jump-info").dataset.tip = `Each step moves 1/${fmtJump(state.jump)} (${pct(1 / state.jump)}) of the way to the picked vertex.`;
   refreshTip();
   const btns = $("gallery").children;
   for (let i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", String(i === state.example));
@@ -1264,7 +1308,7 @@ function renderThumbs() {
     if (i >= EXAMPLES.length) { tw.terminate(); thumbWorker = null; return; }
     const s = Object.assign(settingsOf(EXAMPLES[i]), { seed: 1 });
     const sh = shapeOf(s), mx = matrices(sh.radius, HOME);
-    tw.postMessage({ type: "thumb", id: i, W, points: THUMB_POINTS, look: state.look,
+    tw.postMessage({ type: "thumb", id: i, W, points: THUMB_POINTS, look: state.look, scale: state.scale, depth: state.depth,
       dot: dotFor(W, 1, THUMB_POINTS, dimension(s, sh)), mvp: mx.mvp, dist: mx.d, rad: sh.radius, ...jobMessage(s, sh) });
   };
   tw.onmessage = (e) => {
@@ -1281,7 +1325,7 @@ function renderThumbs() {
 function slug(text) { return text.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-|-$/g, ""); }
 
 function save() {
-  draw();   // read back in the same task, before the browser clears the canvas
+  draw(glx.count);   // every point, read back in the same task before the browser clears the canvas
   const what = state.example == null ? exampleName(state) : exampleName(EXAMPLES[state.example]);
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -1318,10 +1362,11 @@ function init() {
   $("reseed").addEventListener("click", () => { state.seed = Math.floor(Math.random() * 1e6); changed(false); });
   $("color").addEventListener("change", (e) => { state.color = e.target.value; syncUI(); redraw(); });
   $("look").addEventListener("change", (e) => { state.look = e.target.value; syncUI(); redraw(); renderThumbs(); });
-  $("scale").addEventListener("change", (e) => { state.scale = e.target.value; syncUI(); redraw(); });
+  $("res").addEventListener("change", (e) => { state.res = +e.target.value; redraw(); });
+  $("scale").addEventListener("change", (e) => { state.scale = e.target.value; syncUI(); redraw(); if (state.look === "glow") renderThumbs(); });
   $("exposure").addEventListener("input", (e) => { state.exposure = +e.target.value; syncUI(); redraw(); });
   $("edges").addEventListener("change", (e) => { state.edges = e.target.checked; redraw(); });
-  $("depth").addEventListener("change", (e) => { state.depth = e.target.checked; redraw(); });
+  $("depth").addEventListener("change", (e) => { state.depth = e.target.checked; redraw(); if (state.look !== "glow") renderThumbs(); });
   $("spin").addEventListener("change", (e) => { state.spin = e.target.checked; redraw(); });
 
   const crossFramed = (() => { try { return window.top !== window.self && !window.top.location.href; } catch { return true; } })();
@@ -1333,7 +1378,6 @@ function init() {
   bindView();
   const w = Math.round(canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1)) || 800;
   canvas.width = canvas.height = w;
-  makeTargets(w, w);
   watchSize();
   generate();
   renderThumbs();

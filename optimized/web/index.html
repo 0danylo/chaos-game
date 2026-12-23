@@ -76,10 +76,9 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .title .up { color: var(--muted); text-decoration: none; }
 .title .up:hover { color: var(--fg); }
 .title .sep { color: var(--faint); }
-.lede a { color: var(--accent); white-space: nowrap; }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
-section { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
+section { display: flex; flex-direction: column; gap: 9px; padding-top: 6px; }
 h2 {
   margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
@@ -201,10 +200,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
   font: 500 12.5px var(--sans); color: var(--accent); background: none; border: 0; padding: 0;
   cursor: pointer; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px;
 }
-.save { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
-details > summary { cursor: pointer; font-weight: 500; }
-details[open] > summary { margin-bottom: 10px; }
-details > div { display: flex; flex-direction: column; gap: 10px; }
+.save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 
 @media (max-width: 760px) {
   html, body { height: auto; }
@@ -229,7 +225,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
   <aside class="panel">
     <header>
       <div class="title"><a class="up" href="https://0danylo.github.io/">Projects</a><span class="sep" aria-hidden="true">/</span><h1>Chaos game explorer</h1></div>
-      <p class="lede">Pick a vertex at random, move part of the way to it, leave a dot, and repeat. Scroll or pinch the picture to zoom. <a href="3d/index.html">Try it in 3D</a></p>
+      <p class="lede">Pick a vertex at random, move part of the way to it, leave a dot, and repeat.</p>
     </header>
 
     <section>
@@ -245,13 +241,26 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       <h2>Rule <button class="info" id="rule-info" type="button" aria-label="How this rule works">?</button></h2>
       <div class="segmented" role="radiogroup" aria-label="Rule">
         <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Any vertex</label>
-        <input type="radio" name="rule" id="rule-circle" value="circle"><label for="rule-circle">Avoid circle</label>
+        <input type="radio" name="rule" id="rule-circle" value="circle"><label for="rule-circle">Avoid center</label>
         <input type="radio" name="rule" id="rule-restrict" value="restrict"><label for="rule-restrict">Block vertices</label>
       </div>
-      <div class="line" id="circle-params">
-        <span class="lab"><label for="radius">Radius</label><button class="info" type="button" aria-label="About the radius" data-tip="The circle's radius, as a % of the shape's size. A move that would land inside it is skipped.">?</button></span>
-        <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Radius">
-        <input type="number" id="radius" min="0" max="100" step="0.1">
+      <div class="field" id="circle-params">
+        <div class="line">
+          <label for="hole">Center</label>
+          <select id="hole" style="grid-column: span 2">
+            <option value="0">Circle</option>
+            <option value="3">Triangle</option>
+            <option value="4">Square</option>
+            <option value="5">Pentagon</option>
+            <option value="6">Hexagon</option>
+            <option value="8">Octagon</option>
+          </select>
+        </div>
+        <div class="line">
+          <span class="lab"><label for="radius">Size</label><button class="info" type="button" aria-label="About the size" data-tip="How far the center shape reaches from the middle, as a % of the outer shape's size. A move that would land inside it is skipped.">?</button></span>
+          <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Size">
+          <input type="number" id="radius" min="0" max="100" step="0.1">
+        </div>
       </div>
       <div class="field" id="restrict-params">
         <span class="lab">Blocked steps from the last vertex <button class="info" type="button" aria-label="About blocked steps" data-tip="0 is the same vertex, +1 the next one in order, −1 the one before. The numbers on the picture show the order.">?</button></span>
@@ -280,7 +289,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       <div class="line">
         <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
         <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
-        <input type="number" id="jump" min="1.01" max="10" step="0.001">
+        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
       </div>
     </section>
 
@@ -288,7 +297,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
       <h2>Drawing</h2>
       <div class="row">
         <div class="field">
-          <span class="lab"><label for="points">Points</label><button class="info" type="button" aria-label="About points" data-tip="Zoomed in, this counts only the points that land in view.">?</button></span>
+          <label for="points">Points</label>
           <select id="points">
             <option value="250000">250 thousand</option>
             <option value="500000">500 thousand</option>
@@ -308,6 +317,36 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
           </select>
         </div>
       </div>
+      <div class="row">
+        <div class="field">
+          <label for="res">Resolution</label>
+          <select id="res">
+            <option value="600">600 px</option>
+            <option value="800">800 px</option>
+            <option value="1000">1000 px</option>
+            <option value="1500">1500 px</option>
+            <option value="2000">2000 px</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Linear shows where points pile up. Log shows faint detail. Clipped makes any pixel hit 255 times or more full white.">?</button></span>
+          <select id="scale">
+            <option value="linear">Linear</option>
+            <option value="log">Log</option>
+            <option value="original">Clipped</option>
+          </select>
+        </div>
+      </div>
+      <div class="line">
+        <label for="exposure">Exposure</label>
+        <input type="range" id="exposure" min="0.25" max="6" step="0.05">
+        <span class="readout" id="exposure-out"></span>
+      </div>
+      <div class="line">
+        <label for="seed">Seed</label>
+        <input type="number" id="seed" min="0" step="1">
+        <button class="btn" id="reseed" type="button">New</button>
+      </div>
       <label class="check"><input type="checkbox" id="labels"> Show vertex numbers</label>
       <div class="field" id="save-field" hidden>
         <div class="save">
@@ -317,45 +356,9 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
             <option value="6000">6000 × 6000 px</option>
           </select>
           <button class="btn" id="save" type="button">Save PNG</button>
-          <button class="info" type="button" aria-label="About saving" data-tip="Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.">?</button>
         </div>
         <span class="hint" id="save-hint" hidden></span>
       </div>
-      <details>
-        <summary>More options</summary>
-        <div>
-          <div class="row">
-            <div class="field">
-              <span class="lab"><label for="res">Resolution</label><button class="info" type="button" aria-label="About resolution" data-tip="How many pixels the picture is drawn with. Fewer pixels look brighter and smoother for the same points.">?</button></span>
-              <select id="res">
-                <option value="600">600 px</option>
-                <option value="800">800 px</option>
-                <option value="1000">1000 px</option>
-                <option value="1500">1500 px</option>
-                <option value="2000">2000 px</option>
-              </select>
-            </div>
-            <div class="field">
-              <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Log shows faint detail. Linear shows where points pile up. Clipped makes any pixel hit 255 times or more full white.">?</button></span>
-              <select id="scale">
-                <option value="log">Log</option>
-                <option value="linear">Linear</option>
-                <option value="original">Clipped</option>
-              </select>
-            </div>
-          </div>
-          <div class="line">
-            <label for="exposure">Exposure</label>
-            <input type="range" id="exposure" min="0.25" max="6" step="0.05">
-            <span class="readout" id="exposure-out"></span>
-          </div>
-          <div class="line">
-            <span class="lab"><label for="seed">Seed</label><button class="info" type="button" aria-label="About the seed" data-tip="The same seed and settings always draw the same picture.">?</button></span>
-            <input type="number" id="seed" min="0" step="1">
-            <button class="btn" id="reseed" type="button">New</button>
-          </div>
-        </div>
-      </details>
     </section>
 
     <p class="foot"><a href="https://github.com/0danylo/chaos-game">Source code on GitHub</a></p>
@@ -378,7 +381,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
 // Draws points into a hit-count buffer and turns it into pixels.
 let latest = 0;       // id of the newest render job
 let buf = null;       // current buffers and state
-let disp = { scale: "log", exposure: 1 };
+let disp = { scale: "linear", exposure: 1 };
 
 const yieldNow = (() => {
   const ch = new MessageChannel();
@@ -414,6 +417,15 @@ function seedRng(seed) {
   return [next(), next(), next(), next()];
 }
 
+// For a polygon in the center, each edge as its outward normal and distance from the middle;
+// a point is inside when it is within that distance along every normal. Null for a circle.
+function holeEdges(hole, r) {
+  if (!hole) return null;
+  const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + Math.PI / hole, out = new Float64Array(hole * 2);
+  for (let k = 0; k < hole; k++) { const a = a0 + 2 * Math.PI * k / hole; out[2 * k] = Math.cos(a); out[2 * k + 1] = Math.sin(a); }
+  return { n: out, d: r * Math.cos(Math.PI / hole) };
+}
+
 function setup(m) {
   const W = m.W, px = W * W;
   const color = m.color === "vertex";
@@ -435,7 +447,7 @@ function setup(m) {
     target: m.points, verts: m.verts, V, jump: m.jump, forb, n,
     rule: m.rule === "circle" ? 1 : m.rule === "restrict" ? 2 : 0,
     raw: !!m.raw, hist: new Int32Array(n), rawHist: new Int32Array(n),
-    cx: W / 2, cy: W / 2, r2: m.r * m.r,
+    cx: W / 2, cy: W / 2, r2: m.r * m.r, edges: holeEdges(m.hole, m.r),
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
     px: m.verts[0], py: m.verts[1], rng: seedRng(m.seed), burn: 64,
     allBlocked: m.rule === "restrict" && forb.every(x => x === 1),
@@ -451,7 +463,7 @@ function setup(m) {
 // then plots one of them, chosen with the probability the rule gives it from the chain's
 // current state. That gives the same picture as the plain method, but nearly every point
 // lands in view however far in it zooms.
-// Returns null where this does not apply (no zoom, Avoid circle, blocked picks counted
+// Returns null where this does not apply (no zoom, Avoid center, blocked picks counted
 // with a history longer than 1) or does not help, and { empty: true } when nothing can
 // land in view.
 function buildLists(B, m) {
@@ -582,7 +594,8 @@ function buildLists(B, m) {
 // Runs the chaos game for up to `maxMoves` moves, stopping early once `want` more points
 // land in view. Stops as stuck when almost every pick is skipped.
 function step(B, want, maxMoves) {
-  const { count, cr, cg, cb, verts, V, jump, rule, forb, n, hist, rawHist, raw, cx, cy, r2, W, colR, colG, colB, x0, y0, scale, lists } = B;
+  const { count, cr, cg, cb, verts, V, jump, rule, forb, n, hist, rawHist, raw, cx, cy, r2, edges, W, colR, colG, colB, x0, y0, scale, lists } = B;
+  const en = edges && edges.n, ed = edges && edges.d, ek = edges ? en.length : 0;
   let [a, b, c, d] = B.rng;
   // sfc32
   const next = () => {
@@ -625,7 +638,12 @@ function step(B, want, maxMoves) {
     const ny = py + (verts[2 * j + 1] - py) * f;
     if (rule === 1) {
       const dx = nx - cx, dy = ny - cy;
-      if (dx * dx + dy * dy < r2) continue;
+      if (dx * dx + dy * dy < r2) {
+        if (!en) continue;
+        let inside = true;
+        for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) { inside = false; break; }
+        if (inside) continue;
+      }
     }
     px = nx; py = ny;
     moves++;
@@ -807,9 +825,10 @@ async function render(m) {
 
 <script>
 "use strict";
-// The 50 example fractals, as [function, ...arguments] of the Python version (main.py in the repo).
+// The example fractals, as [function, ...arguments] of the Python version (main.py in the repo),
+// without its pentagon and hexagon flakes.
 const PRESETS = [
-  ["nflake", 3, 2], ["nflake", 3, 2.8], ["nflake", 4, 2.25], ["nflake", 5, 2], ["nflake", 6, 1.8], ["carpet", 1.5, 0],
+  ["nflake", 3, 2], ["nflake", 3, 2.8], ["nflake", 4, 2.25], ["carpet", 1.5, 0],
   ["vicsek", 1.5, 0], ["avoiding_center_circle", 100, 1.9], ["avoiding_center_circle", 100, 2],
   ["avoiding_center_circle", 100, 2.5], ["no_neighbors_n_away_cw", 3, 1, 2.667], ["no_neighbors_n_away_cw", 4, 2, 2],
   ["no_neighbors_n_away_cw", 5, 1, 2], ["no_neighbors_n_away_cw", 5, 2, 2], ["no_repeats_if_last_n_same", 4, 2, 2],
@@ -833,7 +852,7 @@ const PRESETS = [
 // Blocked steps are stored signed (-1 = the vertex before) so they keep their meaning when the vertex count changes.
 function presetState(p) {
   const [fn, ...a] = p;
-  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, blocked: [], nsame: 1, raw: false };
+  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: 0, blocked: [], nsame: 1, raw: false };
   switch (fn) {
     case "nflake": Object.assign(s, { sides: a[0], jump: a[1] }); break;
     case "carpet": Object.assign(s, { sides: 4, mid: true, jump: a[0] }); break;
@@ -855,10 +874,11 @@ const FULL = { x: 0, y: 0, s: 1 };
 const MIN_S = 1e-6;          // deepest zoom, ×1,000,000
 const LIMIT_MS = 60000;      // a zoomed-in drawing stops after this long even if short of its points
 const EMPTY_MOVES = 1e8;     // or after this many moves if not one point has landed in view
-const state = Object.assign(presetState(PRESETS[23]), {
-  points: 2000000, res: 1000, color: "white", scale: "log", exposure: 1, seed: 1, labels: true,
+const START = PRESETS.findIndex((p) => p.join() === "no_neighbors_if_last_n_same,5,2,2");
+const state = Object.assign(presetState(PRESETS[START]), {
+  points: 2000000, res: 1000, color: "white", scale: "linear", exposure: 1, seed: 1, labels: false,
   view: { ...FULL },
-  example: 23,   // index of the example shown, or null once the settings are changed
+  example: START,   // index of the example shown, or null once the settings are changed
 });
 
 // ---------- geometry ----------
@@ -900,6 +920,18 @@ function vertexColors(V) {
     r[i] = 0.25 + 0.75 * R; g[i] = 0.25 + 0.75 * G; b[i] = 0.25 + 0.75 * B;
   }
   return [r, g, b];
+}
+
+// The center shape to avoid: a circle (hole 0) or a regular polygon with `hole` sides, reaching
+// r from the middle. A polygon stands like the outer shapes: a square on an edge, the others on
+// a corner pointing up. Returns the polygon's corners, or null for a circle.
+function holeCorners(hole, cx, cy, r) {
+  if (!hole) return null;
+  const a0 = hole === 4 ? -Math.PI / 4 : -Math.PI / 2;
+  return Array.from({ length: hole }, (_, k) => {
+    const a = a0 + 2 * Math.PI * k / hole;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
 }
 
 // ---------- example names ----------
@@ -1035,7 +1067,7 @@ function jobMessage(s, W, points, view) {
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
   return {
     type: "render", W, verts, points, jump: s.jump,
-    rule: s.rule, r: s.radius / 100 * size, blocked: [...blockedSet(s, V)],
+    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, blocked: [...blockedSet(s, V)],
     nsame: s.nsame, raw: s.raw, seed: s.seed, color: s.color,
     colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
     view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES,
@@ -1078,7 +1110,9 @@ function drawOverlay() {
     octx.strokeStyle = "rgba(160, 200, 225, 0.45)";
     octx.lineWidth = Math.max(1, W / 700);
     octx.beginPath();
-    octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
+    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r);
+    if (corners) { corners.forEach(([px, py], k) => (k ? octx.lineTo(px, py) : octx.moveTo(px, py))); octx.closePath(); }
+    else octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
     octx.stroke();
   }
   const cx = v.reduce((t, p) => t + p[0], 0) / v.length;
@@ -1344,11 +1378,14 @@ function bindTips() {
 
 // ---------- controls ----------
 function fmtPct(x) { return (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%"; }
+// the jump as entered, up to 10 decimals
+const fmtJump = (x) => String(+x.toFixed(10));
+const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 8: "octagon" };
 
 function summaryText() {
-  const move = `move 1/${+state.jump.toFixed(3)} (${fmtPct(1 / state.jump)}) of the way to it`;
+  const move = `move 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to it`;
   if (state.rule === "polygon") return `Pick any vertex at random and ${move}. Plot the point and repeat.`;
-  if (state.rule === "circle") return `Pick any vertex at random and ${move}. If that would land inside the center circle, stay put and pick again.`;
+  if (state.rule === "circle") return `Pick any vertex at random and ${move}. If that would land inside the ${HOLE_NAMES[state.hole] || "shape"} in the center, stay put and pick again.`;
   const V = vertexCount(state);
   const list = [...blockedSet(state, V)].sort((a, b) => signed(a, V) - signed(b, V)).map(d => stepLabel(d, V));
   if (!list.length) return `Nothing is blocked, so this works like Polygon. Pick blocked steps below.`;
@@ -1386,8 +1423,9 @@ function syncUI() {
   $("center").checked = state.center;
   $("jump").value = state.jump;
   $("jump-r").value = state.jump;
-  $("jump-info").dataset.tip = `Each step moves 1/${+state.jump.toFixed(3)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
+  $("jump-info").dataset.tip = `Each step moves 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
   $("radius").value = $("radius-r").value = state.radius;
+  $("hole").value = state.hole;
   $("nsame").value = $("nsame-r").value = state.nsame;
   $("raw").checked = state.raw;
   $("points").value = state.points;
@@ -1460,7 +1498,7 @@ function renderThumbs() {
   let i = 0;
   const next = () => {
     if (i >= PRESETS.length) { tw.terminate(); return; }
-    const s = Object.assign(presetState(PRESETS[i]), { seed: 1, color: "white", scale: "log", exposure: 1 });
+    const s = Object.assign(presetState(PRESETS[i]), { seed: 1, color: "white", scale: state.scale, exposure: 1 });
     tw.postMessage({ ...jobMessage(s, THUMB, THUMB_POINTS, FULL), id: i + 1, quiet: true });
   };
   tw.onmessage = (e) => {
@@ -1507,7 +1545,7 @@ function save() {
   const view = { ...state.view };
   // as many points per pixel as on screen
   const points = Math.min(5e8, Math.round(state.points * (W / state.res) ** 2));
-  const what = state.example == null ? `${SHAPES[state.sides] || state.sides + " sides"} jump ${state.jump}` : exampleName(PRESETS[state.example]);
+  const what = state.example == null ? `${SHAPES[state.sides] || state.sides + " sides"} jump ${fmtJump(state.jump)}` : exampleName(PRESETS[state.example]);
   const name = `chaos-game-${slug(what)}${view.s < 1 ? "-zoom" + Math.round(1 / view.s) : ""}-${W}px.png`;
   const w = new Worker(workerURL);
   saving = w;
@@ -1562,6 +1600,7 @@ function init() {
   $("mid").addEventListener("change", (e) => { state.mid = e.target.checked; changed(true); });
   $("center").addEventListener("change", (e) => { state.center = e.target.checked; changed(true); });
   $("raw").addEventListener("change", (e) => { state.raw = e.target.checked; changed(true); });
+  $("hole").addEventListener("change", (e) => { state.hole = +e.target.value; changed(true); });
 
   $("points").addEventListener("change", (e) => { state.points = +e.target.value; changed(false); });
   $("res").addEventListener("change", (e) => { state.res = +e.target.value; changed(false); });
