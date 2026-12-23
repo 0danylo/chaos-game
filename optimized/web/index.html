@@ -68,7 +68,7 @@ body {
   padding-right: 6px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -80,7 +80,7 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .title .sep { color: var(--faint); }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
-section { display: flex; flex-direction: column; gap: 8px; }
+section { display: flex; flex-direction: column; gap: 7px; }
 h2 {
   margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
@@ -242,6 +242,25 @@ code { font-family: var(--mono); font-size: 12.5px; }
     </section>
 
     <section>
+      <h2>Shape</h2>
+      <div class="line">
+        <label for="sides">Sides</label>
+        <input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides">
+        <input type="number" id="sides" min="3" max="12" step="1">
+      </div>
+      <div class="checks">
+        <span class="label">Add</span>
+        <label class="check"><input type="checkbox" id="mid"> Edge midpoints</label>
+        <label class="check"><input type="checkbox" id="center"> Center</label>
+      </div>
+      <div class="line">
+        <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
+        <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
+        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
+      </div>
+    </section>
+
+    <section>
       <h2>Rule <button class="info" id="rule-info" type="button" aria-label="How this rule works">?</button></h2>
       <div class="segmented" role="radiogroup" aria-label="Rule">
         <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Any vertex</label>
@@ -268,12 +287,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
           <option value="4">Square</option>
           <option value="5">Pentagon</option>
           <option value="6">Hexagon</option>
-          <option value="7">Heptagon</option>
           <option value="8">Octagon</option>
-          <option value="9">Nonagon</option>
-          <option value="10">Decagon</option>
-          <option value="11">Hendecagon</option>
-          <option value="12">Dodecagon</option>
         </select>
         <input type="number" id="hole-angle" min="-180" max="180" step="1" aria-label="Angle of the hole, degrees clockwise">
       </div>
@@ -283,25 +297,6 @@ code { font-family: var(--mono); font-size: 12.5px; }
           <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Size">
           <input type="number" id="radius" min="0" max="100" step="0.1">
         </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Shape</h2>
-      <div class="line">
-        <label for="sides">Sides</label>
-        <input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides">
-        <input type="number" id="sides" min="3" max="12" step="1">
-      </div>
-      <div class="checks">
-        <span class="label">Add</span>
-        <label class="check"><input type="checkbox" id="mid"> Edge midpoints</label>
-        <label class="check"><input type="checkbox" id="center"> Center</label>
-      </div>
-      <div class="line">
-        <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
-        <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
-        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
       </div>
     </section>
 
@@ -416,6 +411,12 @@ self.onmessage = (e) => {
   }
 };
 
+function bitCount(x) {
+  x -= (x >>> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return Math.imul((x + (x >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
+}
+
 function seedRng(seed) {
   // splitmix32 to fill the sfc32 state
   let s = seed >>> 0;
@@ -463,7 +464,9 @@ function setup(m) {
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
     px: m.verts[0], py: m.verts[1], rng: seedRng(m.seed), burn: 64,
     allBlocked: m.rule === "restrict" && forb.every(x => x === 1),
+    allowAfter: Int32Array.from({ length: V }, (_, u) => { let a = 0; for (let j = 0; j < V; j++) if (!forb[(j - u + V) % V]) a |= 1 << j; return a; }),
     u: 0, run: n,   // the history starts as n zeros
+    pre: 0,         // with a hole: the last few moves, for holeLists
   });
   buf.lists = buf.allBlocked ? null : buildLists(buf, m);
 }
@@ -475,22 +478,69 @@ function setup(m) {
 // then plots one of them, chosen with the probability the rule gives it from the chain's
 // current state. That gives the same picture as the plain method, but nearly every point
 // lands in view however far in it zooms.
-// Returns null where this does not apply (no zoom, Avoid center, blocked picks counted
-// with a history longer than 1) or does not help, and { empty: true } when nothing can
-// land in view.
+//
+// With a hole, a pick that would land in it is skipped and picked again, so from a point x
+// the next move goes to each of the n(x) vertices it can reach with chance 1/n(x), which
+// depends on where x is. For each list, the point before each of its moves lies in a known
+// circle (a copy of the shape's bounding circle), so most moves can be judged from the list
+// alone: whether each vertex's move lands surely outside the hole, surely inside, or maybe
+// either. Moves judged surely give their exact chance in the list's weight. A list whose
+// moves have a "maybe" (mostly the first two or three, while the copies are still big) uses
+// a lower bound for n there, and each time it is picked, the page follows those moves from
+// the actual point, drops it if one lands in the hole, and keeps it with chance
+// (bounds) / (actual n's). Kept points then come with exactly the plain game's chances.
+//
+// Returns null where this does not apply (no zoom, blocked picks counted with a history
+// longer than 1 or with a hole) or does not help, and { empty: true } when nothing can land
+// in view.
 function buildLists(B, m) {
-  const { verts, V, W, n, forb } = B;
+  const { verts, V, W, n, forb, avoid } = B;
   const raw = m.rule === "restrict" && m.raw;
-  if (m.view.s >= 1 || (m.hole >= 0 && m.r > 0) || (raw && n > 1)) return null;
-  const r = 1 - 1 / m.jump;
+  if (m.view.s >= 1 || (raw && (n > 1 || avoid))) return null;
+  const r = 1 - 1 / m.jump, f = 1 / m.jump;
   let hx0 = Infinity, hx1 = -Infinity, hy0 = Infinity, hy1 = -Infinity;
   for (let j = 0; j < V; j++) {
     const x = verts[2 * j], y = verts[2 * j + 1];
     hx0 = Math.min(hx0, x); hx1 = Math.max(hx1, x); hy0 = Math.min(hy0, y); hy1 = Math.max(hy1, y);
   }
+  // the shape's bounding circle, a little bigger for rounding
+  const acx = (hx0 + hx1) / 2, acy = (hy0 + hy1) / 2;
+  let arad = 0;
+  for (let j = 0; j < V; j++) arad = Math.max(arad, Math.hypot(verts[2 * j] - acx, verts[2 * j + 1] - acy));
+  arad = arad * (1 + 1e-9) + 1e-9 * W;
+  // A circle against the hole: 0 surely outside, 1 surely inside, 2 maybe either.
+  const hr = Math.sqrt(B.r2), en = B.edges && B.edges.n, ed = B.edges && B.edges.d;
+  const vsHole = (x, y, rad) => {
+    const dx = x - B.cx, dy = y - B.cy, dist = Math.hypot(dx, dy);
+    if (dist - rad >= hr) return 0;
+    if (!en) return dist + rad < hr ? 1 : 2;
+    let inAll = true;
+    for (let k = 0; k < en.length; k += 2) {
+      const sd = dx * en[k] + dy * en[k + 1];
+      if (sd - rad >= ed) return 0;
+      if (sd + rad >= ed) inAll = false;
+    }
+    return inAll ? 1 : 2;
+  };
+  // At most this many moves from one point can land in the hole: the points whose move toward
+  // j lands in it lie in a circle around v_j + jump (center - v_j), and K bounds how many of
+  // those circles one point can be in.
+  let Kh = 0;
+  if (avoid) {
+    const rc = m.jump * hr;
+    for (let j = 0; j < V; j++) {
+      const xj = verts[2 * j] + m.jump * (B.cx - verts[2 * j]), yj = verts[2 * j + 1] + m.jump * (B.cy - verts[2 * j + 1]);
+      let c = 0;
+      for (let k = 0; k < V; k++) {
+        const xk = verts[2 * k] + m.jump * (B.cx - verts[2 * k]), yk = verts[2 * k + 1] + m.jump * (B.cy - verts[2 * k + 1]);
+        if (Math.hypot(xj - xk, yj - yk) < 2 * rc) c++;
+      }
+      Kh = Math.max(Kh, c);
+    }
+  }
   const vs = m.view.s * W, vx0 = B.x0, vy0 = B.y0, vx1 = vx0 + vs, vy1 = vy0 + vs;
   const restrict = m.rule === "restrict";
-  const S = restrict ? V * n : 1;          // chain states: last vertex used and how many times in a row
+  const S = restrict ? (avoid ? n : V * n) : 1;   // chain states: last vertex used and how many times in a row
   const budget = Math.min(200000, Math.floor(2e6 / S));
   const size = Math.max(hx1 - hx0, hy1 - hy0);
   // Breadth first from the outermost move (the last pick) inward, until each copy is an
@@ -505,6 +555,8 @@ function buildLists(B, m) {
       for (let j = 0; j < V; j++) {
         const cx = ox[i] + t * verts[2 * j], cy = oy[i] + t * verts[2 * j + 1];
         if (rn * hx1 + cx < vx0 || rn * hx0 + cx > vx1 || rn * hy1 + cy < vy0 || rn * hy0 + cy > vy1) continue;
+        // a copy wholly inside the hole: the last move would land in it
+        if (avoid && vsHole(rn * acx + cx, rn * acy + cy, rn * arad) === 1) continue;
         nx.push(cx); ny.push(cy); par.push(i); pk.push(j);
       }
     }
@@ -523,6 +575,7 @@ function buildLists(B, m) {
     for (let lev = L - 1; lev >= 0; lev--) { addr[w * L + (L - 1 - lev)] = picks[lev][i]; i = parents[lev][i]; }
     last[w] = addr[w * L + L - 1];
   }
+  if (avoid) return holeLists(B, m, { L, rm, nL, ox, oy, last, addr, r, f, acx, acy, arad, vsHole, Kh });
   let aprob = null, aalias = null;
   if (restrict) {
     let nForb = 0;
@@ -603,6 +656,108 @@ function buildLists(B, m) {
   return { L, rL: rm, n: nL, ox, oy, last, aprob, aalias };
 }
 
+// Lists with a hole (see buildLists). The tables are keyed by the chain's last TAU moves:
+// they put the point in a copy of the shape r^TAU as big, so the moves after it can mostly
+// be judged from the list alone. Each list is applied from the point now, after those TAU
+// moves (they are its first picks), so its remaining L - TAU moves are what the table picks.
+function holeLists(B, m, c) {
+  const { verts, V, n, forb } = B, restrict = m.rule === "restrict";
+  const { L, nL, ox, oy, last, addr, r, f, acx, acy, arad, vsHole, Kh } = c;
+  const tau = Math.max(1, Math.min(V <= 16 ? 3 : 2, L - 2)), Ls = L - tau, nS = restrict ? n : 1;
+  let Vt = 1, rs = 1;
+  for (let t = 0; t < tau; t++) Vt *= V;
+  for (let t = 0; t < Ls; t++) rs *= r;
+  // group the lists by their first tau picks (pick t counts V^t)
+  const code = new Int32Array(nL), cnt = new Int32Array(Vt), start = new Int32Array(Vt + 1);
+  for (let w = 0; w < nL; w++) {
+    let k = 0, pw = 1;
+    for (let t = 0; t < tau; t++) { k += addr[w * L + t] * pw; pw *= V; }
+    code[w] = k; cnt[k]++;
+  }
+  for (let k = 0; k < Vt; k++) start[k + 1] = start[k] + cnt[k];
+  const order = new Int32Array(nL), at = start.slice(0, Vt);
+  for (let w = 0; w < nL; w++) order[at[code[w]]++] = w;
+  const full = (1 << V) - 1, allow = new Int32Array(V);
+  for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) if (!forb[(j - u + V) % V]) allow[u] |= 1 << j;
+  const bits = (x) => { let k = 0; while (x) { x &= x - 1; k++; } return k; };
+  // per list, in grouped order: offset after the prefix, color, remaining picks, how many of
+  // them the page checks (T), and with each run length the chance (P) and the bounds (G)
+  const sox = new Float64Array(nL), soy = new Float64Array(nL), slast = new Uint8Array(nL), pk = new Uint8Array(nL * Ls), T = new Uint8Array(nL);
+  const P = new Float64Array(nS * nL), G = new Float64Array(nS * nL), Z = new Float64Array(nS * Vt);
+  const inM = new Int32Array(L), mayM = new Int32Array(L);
+  // masks of the checked moves, T[i] of them from moff[i]
+  const moff = new Int32Array(nL + 1);
+  let mIn = new Int32Array(1024), mMay = new Int32Array(1024);
+  for (let i = 0; i < nL; i++) {
+    const w = order[i];
+    let x = acx, y = acy, rad = arad, px = 0, py = 0;
+    for (let t = 0; t < tau; t++) {
+      const j = addr[w * L + t];
+      x = r * x + f * verts[2 * j]; y = r * y + f * verts[2 * j + 1]; rad *= r;
+      px = r * px + f * verts[2 * j]; py = r * py + f * verts[2 * j + 1];
+    }
+    sox[i] = ox[w] - rs * px; soy[i] = oy[w] - rs * py; slast[i] = last[w];
+    let tw = 0;
+    for (let t = tau; t < L; t++) {
+      const bx = r * x, by = r * y, br = r * rad;
+      let mi = 0, mm = 0;
+      for (let k = 0; k < V; k++) {
+        const cl = vsHole(bx + f * verts[2 * k], by + f * verts[2 * k + 1], br);
+        if (cl === 1) mi |= 1 << k; else if (cl === 2) mm |= 1 << k;
+      }
+      inM[t] = mi; mayM[t] = mm;
+      if (mm) tw = t + 1;
+      const j = addr[w * L + t];
+      pk[i * Ls + t - tau] = j;
+      x = bx + f * verts[2 * j]; y = by + f * verts[2 * j + 1]; rad = br;
+    }
+    T[i] = tw ? tw - tau : 0;
+    moff[i + 1] = moff[i] + T[i];
+    if (moff[i + 1] > mIn.length) {
+      const a = new Int32Array(mIn.length * 2), b = new Int32Array(mIn.length * 2);
+      a.set(mIn); b.set(mMay); mIn = a; mMay = b;
+    }
+    for (let t = 0; t < T[i]; t++) { mIn[moff[i] + t] = inM[tau + t]; mMay[moff[i] + t] = mayM[tau + t]; }
+    for (let s = 0; s < nS; s++) {
+      let uu = addr[w * L + tau - 1], rr = s + 1, p = 1, g = 1;
+      for (let t = tau; t < L; t++) {
+        const j = addr[w * L + t], A = restrict && rr >= n ? allow[uu] : full;
+        if (!((A >>> j) & 1) || ((inM[t] >>> j) & 1)) { p = 0; break; }
+        const deg = bits(A), cin = bits(A & inM[t]), cmay = bits(A & mayM[t]);
+        const nb = cmay ? Math.max(1, deg - cin - cmay, deg - Kh) : deg - cin;
+        p *= 1 / nb;
+        if (cmay) g *= nb;
+        if (j === uu) { if (rr < n) rr++; } else { uu = j; rr = 1; }
+      }
+      P[s * nL + i] = p; G[s * nL + i] = g;
+      Z[s * Vt + code[w]] += p;
+    }
+  }
+  let zmax = 0, most = 0;
+  for (let k = 0; k < Z.length; k++) zmax = Math.max(zmax, Z[k]);
+  for (let k = 0; k < Vt; k++) most = Math.max(most, cnt[k]);
+  if (zmax === 0) return { empty: true };
+  // one alias table per (prefix, run length) over that prefix's lists, plus "plot nothing"
+  const span = nL + Vt, aprob = new Float32Array(nS * span), aalias = new Int32Array(nS * span);
+  const q = new Float64Array(most + 1), small = new Int32Array(most + 1), large = new Int32Array(most + 1);
+  for (let s = 0; s < nS; s++) for (let k = 0; k < Vt; k++) {
+    const K = cnt[k] + 1, o = s * span + start[k] + k;
+    for (let i = 0; i < cnt[k]; i++) q[i] = P[s * nL + start[k] + i] / zmax * K;
+    q[cnt[k]] = Math.max(0, 1 - Z[s * Vt + k] / zmax) * K;
+    let ns = 0, nl = 0;
+    for (let i = 0; i < K; i++) { if (q[i] < 1) small[ns++] = i; else large[nl++] = i; }
+    while (ns && nl) {
+      const a = small[--ns], b = large[--nl];
+      aprob[o + a] = q[a]; aalias[o + a] = b;
+      q[b] += q[a] - 1;
+      if (q[b] < 1) small[ns++] = b; else large[nl++] = b;
+    }
+    while (nl) { const b = large[--nl]; aprob[o + b] = 1; aalias[o + b] = b; }
+    while (ns) { const a = small[--ns]; aprob[o + a] = 1; aalias[o + a] = a; }
+  }
+  return { hole: true, L, tau, Ls, rs, Vt1: Vt / V, n: nL, span, start, cnt, sox, soy, last: slast, pk, T, G, aprob, aalias, moff, mIn, mMay };
+}
+
 // Runs the chaos game for up to `maxMoves` moves, stopping early once `want` more points
 // land in view. Stops as stuck when almost every pick is skipped.
 function step(B, want, maxMoves) {
@@ -624,6 +779,19 @@ function step(B, want, maxMoves) {
   const nL = lists ? lists.n : 0, rL = lists ? lists.rL : 0;
   const lox = lists && lists.ox, loy = lists && lists.oy, llast = lists && lists.last;
   const aprob = lists && lists.aprob, aalias = lists && lists.aalias, K = nL + 1;
+  const hl = lists && lists.hole ? lists : null;
+  const allowAfter = B.allowAfter, fullMask = (1 << V) - 1;
+  // the hole lists' arrays as locals too
+  const hcnt = hl && hl.cnt, hstart = hl && hl.start, hspan = hl ? hl.span : 0, haprob = hl && hl.aprob, halias = hl && hl.aalias;
+  const hT = hl && hl.T, hpk = hl && hl.pk, hLs = hl ? hl.Ls : 0, hG = hl && hl.G, hmoff = hl && hl.moff, hmIn = hl && hl.mIn, hmMay = hl && hl.mMay;
+  const hrs = hl ? hl.rs : 0, hsox = hl && hl.sox, hsoy = hl && hl.soy, hlast = hl && hl.last, hVt1 = hl ? hl.Vt1 : 0;
+  let pre = B.pre;
+  const inHole = (x, y) => {
+    const dx = x - cx, dy = y - cy;
+    if (dx * dx + dy * dy >= r2) return false;
+    if (en) for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) return false;
+    return true;
+  };
   let drawn = 0, moves = 0, tries = 0;
   const maxTries = maxMoves * 64 + 4096;
   while (drawn < want && moves < maxMoves) {
@@ -661,11 +829,49 @@ function step(B, want, maxMoves) {
       if (j === u) { if (run < n) run++; } else { u = j; run = 1; }
     }
     px = nx; py = ny;
+    if (hl) pre = ((pre / V) | 0) + j * hVt1;
     moves++;
     if (burn > 0) { burn--; continue; }
 
     let X = px, Y = py, col = j;
-    if (nL) {
+    if (hl) {
+      // with a hole: a list for the last tau moves and the run length (see holeLists)
+      const st = rule === 2 ? run - 1 : 0, c = hcnt[pre];
+      if (!c) continue;
+      const o = st * hspan + hstart[pre] + pre, i = (next() * (c + 1) / 4294967296) | 0;
+      const e = next() < haprob[o + i] * 4294967296 ? i : halias[o + i];
+      if (e === c) continue;
+      const w = hstart[pre] + e, tw = hT[w];
+      if (tw) {
+        // follow the moves the list could not judge alone: drop the point if one lands in the
+        // hole, else keep it with chance (bounds) / (actual counts of moves)
+        let x = px, y = py, uu = u, rr = run, prod = 1, ok = true;
+        const mo = hmoff[w];
+        for (let t = 0; t < tw; t++) {
+          const jj = hpk[w * hLs + t], A = rule === 2 && rr >= n ? allowAfter[uu] : fullMask;
+          const mi = hmIn[mo + t], mm = hmMay[mo + t];
+          const qx = x + (verts[2 * jj] - x) * f, qy = y + (verts[2 * jj + 1] - y) * f;
+          if (((mm >>> jj) & 1) && inHole(qx, qy)) { ok = false; break; }
+          let am = A & mm;
+          if (am) {
+            // vertices surely reachable, plus the uncertain ones that turn out to be
+            let k = bitCount(A & ~mi & ~mm);
+            while (am) {
+              const v = 31 - Math.clz32(am & -am);
+              am &= am - 1;
+              if (!inHole(x + (verts[2 * v] - x) * f, y + (verts[2 * v + 1] - y) * f)) k++;
+            }
+            prod *= k;
+          }
+          x = qx; y = qy;
+          if (jj === uu) { if (rr < n) rr++; } else { uu = jj; rr = 1; }
+        }
+        if (!ok || next() >= hG[st * nL + w] / prod * 4294967296) continue;
+      }
+      X = hrs * px + hsox[w];
+      Y = hrs * py + hsoy[w];
+      col = hlast[w];
+    } else if (nL) {
       let w;
       if (aprob) {
         const i = (next() * K / 4294967296) | 0, o = (u * n + run - 1) * K + i;
@@ -690,7 +896,7 @@ function step(B, want, maxMoves) {
     }
   }
   B.rng = [a, b, c, d];
-  B.px = px; B.py = py; B.burn = burn; B.u = u; B.run = run;
+  B.px = px; B.py = py; B.burn = burn; B.u = u; B.run = run; B.pre = pre;
   B.drawn += drawn; B.moves += moves; B.tries += tries;
 }
 
@@ -1402,7 +1608,7 @@ function bindTips() {
 function fmtPct(x) { return (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%"; }
 // the jump as entered, up to 10 decimals
 const fmtJump = (x) => String(+x.toFixed(10));
-const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 7: "heptagon", 8: "octagon", 9: "nonagon", 10: "decagon", 11: "hendecagon", 12: "dodecagon" };
+const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 8: "octagon" };
 
 function summaryText() {
   const move = `move 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to it`;
@@ -1679,7 +1885,7 @@ function readLink() {
     rule: ["polygon", "restrict", "circle"].includes(q.get("rule")) ? q.get("rule").replace("circle", "polygon") : undefined,
     sides: num("sides", 3, 12, true), mid: flag("mid"), center: flag("center"),
     jump: num("jump", 1.01, 10), radius: num("radius", 0, 100), holeAngle: num("holeangle", -180, 180),
-    hole: [-1, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(num("hole", -1, 12, true)) ? num("hole", -1, 12, true) : q.get("rule") === "circle" ? 0 : undefined,
+    hole: [-1, 0, 3, 4, 5, 6, 8].includes(num("hole", -1, 8, true)) ? num("hole", -1, 8, true) : q.get("rule") === "circle" ? 0 : undefined,
     nsame: num("nsame", 1, 20, true), raw: flag("raw"), turn: num("turn", -360, 360), seed: num("seed", 0, 2 ** 32, true),
   };
   if (q.has("blocked")) {

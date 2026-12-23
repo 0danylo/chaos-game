@@ -55,7 +55,7 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   row it takes before the rule applies, and whether blocked picks still count as the last pick
   (how `restricted_fractal_2` works).
 - **Hole:** with either rule, skip any move that would land inside a circle or a regular polygon
-  (3 to 12 sides) in the middle, of a chosen size, with polygons turned by a chosen angle. A
+  (3, 4, 5, 6 or 8 sides) in the middle, of a chosen size, with polygons turned by a chosen angle. A
   circle with Any vertex is `avoiding_center_circle`.
 - **Shared settings:** sides, extra vertices (edge midpoints, center), and jump. Carpet and Vicsek
   are a square with midpoints or a center.
@@ -73,8 +73,8 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   buttons (hover, focus or tap).
 - **Links:** settings can be given in the address, as the projects page does when you click its
   chaos game picture: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
-  `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3 to 12
-  sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
+  `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3, 4, 5,
+  6, 8 sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
   (degrees clockwise),
   `blocked` (signed steps, like `1,-1`), `nsame`, `raw` (0 or 1), `seed`, the view `x`, `y`, `s`
   (0 to 1 across the picture), and `turn` (degrees clockwise; the whole layout turns about the
@@ -102,12 +102,25 @@ at x100,000 took 0.5 to 1.6 seconds in my tests. Shapes whose copies overlap a l
 like example 39, counting from 0) keep too many lists deep in, so the page stops refining them,
 the copies stay bigger than the view and fewer points land in it. Timing the examples at x30,
 x1000 and x30,000, most views took about a second for 2 million points; examples 14, 20, 22,
-38, 39, 42 and 45 took from 4 seconds to several minutes at the deepest of those, and the
-circle examples (5, 6, 7, 47) about 100 seconds already at x30.
+38, 39, 42 and 45 took from 4 seconds to several minutes at the deepest of those.
 
 Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
-against 0.04 to 0.57 for a region shifted by 2%). A hole, and "blocked picks still count"
-with more than 1 same pick in a row, do not fit this form and use the plain method. A zoomed
+against 0.04 to 0.57 for a region shifted by 2%). "Blocked picks still count" with more than 1
+same pick in a row, or together with a hole, does not fit this form and uses the plain method.
+
+With a hole, a pick whose move would land in it is skipped and picked again, so the chance of
+each move depends on where the point is: from a point x it goes to each of the n(x) vertices it
+can reach with chance 1/n(x). The tables are then keyed by the chain's last 3 moves (2 with more
+than 16 vertices), which put the point in a small copy of the shape. For each list, the point
+before each of its later moves lies in a known circle, so most moves can be judged from the list
+alone: each vertex's move lands surely outside the hole, surely inside, or maybe either. Sure
+moves give their exact chance in the list's weight. For moves with a "maybe", the weight uses a
+lower bound for n, and each time the list is picked, the page follows those moves from the
+actual point, drops it if one lands in the hole, and keeps it with chance (bounds) / (actual
+n's). Kept points come with exactly the plain game's chances: on 6 views of 4 hole setups at x8,
+per-block differences from plain renders matched sampling noise (chi-square per block 0.94 to
+1.21), while leaving out the check gave 177 to 1758. At x100,000, 2 million points took 1 to 5
+seconds (0.2 to 0.9 without the hole); before, the plain method got almost no points there. A zoomed
 drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
 before zoom was added.
 
