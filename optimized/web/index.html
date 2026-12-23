@@ -1679,6 +1679,7 @@ function syncUI() {
 // shapeChange: true when the fractal itself changed, so the example no longer applies
 function changed(shapeChange) {
   if (shapeChange) state.example = null;
+  noteChange();
   syncUI();
   render();
 }
@@ -1711,7 +1712,9 @@ function buildGallery() {
 }
 
 function loadExample(i) {
+  const view = state.view;
   Object.assign(state, presetState(PRESETS[i]), { view: { ...FULL }, example: i });
+  noteChange(view);
   syncUI();
   syncZoom();
   render();
@@ -1819,6 +1822,81 @@ function bindPair(rangeId, numId, key, parse, lo, hi) {
   $(numId).addEventListener("change", (e) => set(e.target.value));
 }
 
+// ---------- undo ----------
+// Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings, Ctrl+Shift+Z or Ctrl+Y redoes
+// it. Changes to the same setting less than a second apart, like dragging a slider, count as
+// one. Zooming is not a setting, but an example's own reset of the view is undone with it.
+const undoLog = { past: [], future: [], last: null, at: 0, sig: "" };
+function settingsNow() {
+  const { view, ...rest } = state;
+  return JSON.parse(JSON.stringify(rest));
+}
+const changedKeys = (a, b) => Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+const sameView = (a, b) => a.x === b.x && a.y === b.y && a.s === b.s;
+
+// Call after changing settings; viewBefore is the view from before the change.
+function noteChange(viewBefore = state.view) {
+  const H = undoLog, now = settingsNow();
+  if (!H.last) { H.last = now; return; }
+  const keys = changedKeys(H.last, now);
+  if (!keys.length) return;
+  const moved = !sameView(viewBefore, state.view), t = performance.now();
+  const sig = keys.filter((k) => k !== "example").sort().join(), top = H.past[H.past.length - 1];
+  if (top && !moved && !top.viewBefore && sig && sig === H.sig && t - H.at < 1000) {
+    top.after = now;
+    if (!changedKeys(top.before, now).length) H.past.pop();
+  } else {
+    H.past.push({ before: H.last, after: now, viewBefore: moved ? { ...viewBefore } : null, viewAfter: moved ? { ...state.view } : null });
+    if (H.past.length > 300) H.past.shift();
+  }
+  H.future.length = 0;
+  H.last = now; H.at = t; H.sig = sig;
+}
+
+function restoreSettings(set, view) {
+  const keys = changedKeys(settingsNow(), set);
+  Object.assign(state, JSON.parse(JSON.stringify(set)));
+  if (view) state.view = { ...view };
+  undoLog.last = settingsNow();
+  undoLog.at = 0;
+  syncUI();
+  syncZoom();
+  // exposure and brightness only repaint, vertex numbers only redraw the overlay
+  if (view || keys.some((k) => !["exposure", "scale", "labels"].includes(k))) render();
+  else {
+    if (keys.includes("exposure") || keys.includes("scale")) redisplay();
+    drawOverlay();
+  }
+}
+
+function undo() {
+  const e = undoLog.past.pop();
+  if (!e) return;
+  undoLog.future.push(e);
+  restoreSettings(e.before, e.viewBefore);
+}
+
+function redo() {
+  const e = undoLog.future.pop();
+  if (!e) return;
+  undoLog.past.push(e);
+  restoreSettings(e.after, e.viewAfter);
+}
+
+function bindUndo() {
+  // A number box being typed in keeps its own undo until the number is entered.
+  const typing = new Set();
+  document.addEventListener("input", (e) => { if (e.target.type === "number") typing.add(e.target); });
+  document.addEventListener("change", (e) => typing.delete(e.target));
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase(), back = k === "z" && !e.shiftKey, ahead = (k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey);
+    if ((!back && !ahead) || typing.has(document.activeElement)) return;
+    e.preventDefault();
+    if (back) undo(); else redo();
+  });
+}
+
 function init() {
   buildGallery();
 
@@ -1840,9 +1918,9 @@ function init() {
   $("color").addEventListener("change", (e) => { state.color = e.target.value; changed(false); });
   $("seed").addEventListener("change", (e) => { const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) { state.seed = Math.max(0, x); changed(false); } });
   $("reseed").addEventListener("click", () => { state.seed = Math.floor(Math.random() * 1e6); changed(false); });
-  $("labels").addEventListener("change", (e) => { state.labels = e.target.checked; syncUI(); drawOverlay(); });
-  $("scale").addEventListener("change", (e) => { state.scale = e.target.value; syncUI(); redisplay(); });
-  $("exposure").addEventListener("input", (e) => { state.exposure = +e.target.value; syncUI(); redisplay(); });
+  $("labels").addEventListener("change", (e) => { state.labels = e.target.checked; noteChange(); syncUI(); drawOverlay(); });
+  $("scale").addEventListener("change", (e) => { state.scale = e.target.value; noteChange(); syncUI(); redisplay(); });
+  $("exposure").addEventListener("input", (e) => { state.exposure = +e.target.value; noteChange(); syncUI(); redisplay(); });
 
   // Downloads fail inside a frame from another site, so saving is offered only when the
   // page is opened directly or framed by a page from the same site.
@@ -1859,6 +1937,8 @@ function init() {
   });
 
   readLink();
+  undoLog.last = settingsNow();
+  bindUndo();
   bindZoom();
   bindTips();
   watchPlotSize();
