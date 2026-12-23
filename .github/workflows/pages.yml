@@ -1,0 +1,37 @@
+# Publishes only the explorer (optimized/web/index.html) at https://0danylo.github.io/chaos-game/,
+# plus redirects from the addresses it and the 3D page had before. Nothing else in the repo is served.
+name: Publish the explorer
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The explorer and the redirects
+        run: |
+          mkdir -p _site/optimized/web/3d
+          cp optimized/web/index.html _site/index.html
+          # a page that sends visitors on to $2, keeping any settings in the address
+          redirect() {
+            printf '<!DOCTYPE html>\n<meta charset="utf-8">\n<title>Moved</title>\n<script>location.replace("%s" + location.search + location.hash)</script>\n<meta http-equiv="refresh" content="0; url=%s">\n<p>Moved to <a href="%s">%s</a>.</p>\n' "$2" "$2" "$2" "$2" > "$1"
+          }
+          redirect _site/optimized/web/index.html https://0danylo.github.io/chaos-game/
+          redirect _site/optimized/web/3d/index.html https://0danylo.github.io/chaos-game-3d/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5

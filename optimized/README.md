@@ -47,7 +47,8 @@ Those images are not saved here because each one is several MB.
 ## Website
 
 `web/index.html` is a page for trying out the rule sets in the browser. Open it directly, no server needed.
-It is live at https://0danylo.github.io/chaos-game/optimized/web/.
+It is live at https://0danylo.github.io/chaos-game/. A workflow (`.github/workflows/pages.yml`)
+publishes only that page, plus redirects from its old addresses; nothing else in the repo is served.
 
 - **Rule sets:** Any vertex, Avoid center, and Block vertices. Avoid center skips any move that
   would land inside a circle or a regular polygon (triangle to octagon) in the middle. Block vertices covers all the
@@ -68,6 +69,12 @@ It is live at https://0danylo.github.io/chaos-game/optimized/web/.
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"
   buttons (hover, focus or tap).
+- **Links:** settings can be given in the address, as the projects page does when you click its
+  chaos game picture: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
+  `jump`, `radius` (percent of the shape's size), `hole` (0 for a circle, or 3, 4, 5, 6, 8 sides),
+  `blocked` (signed steps, like `1,-1`), `nsame`, `raw` (0 or 1), `seed`, the view `x`, `y`, `s`
+  (0 to 1 across the picture), and `turn` (degrees clockwise; the whole layout turns about the
+  middle and shrinks to fit). Anything left out or unreadable keeps its usual value.
 
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
@@ -102,26 +109,5 @@ before zoom was added.
 
 ### 3D
 
-`web/3d/index.html` plays the same game with the corners of a solid, live at
-https://0danylo.github.io/chaos-game/optimized/web/3d/. It requires WebGL 2.
-
-- **Shapes:** tetrahedron, cube, octahedron, dodecahedron and icosahedron, with edge midpoints,
-  face centers or the center added. A cube with edge midpoints at jump 1.5 is the Menger sponge.
-- **Rules:** any vertex, no repeats, or no neighbors (never a vertex at the shortest distance from
-  the last one).
-- **Looks:** Dots draws every point as a small round dot; where dots overlap the brightest
-  shows, which with depth shading is the nearest. Glow counts the points in each square of a grid
-  (500 to 2000 squares across) like the 2D page, with linear or log brightness, then scales the
-  grid to the screen. Depth shading dims points toward the back in both.
-- **Show edges and vertices:** the solid's edges, plus a dot at every vertex the game picks from,
-  added ones included.
-- **View:** drag to turn, shift or right drag (or two fingers) to move, scroll or pinch to zoom,
-  arrows, +, − and 0 on the keyboard. The shape's center stays within 0.2 of the view's middle
-  (1 is the edge, times the zoom), so it cannot be moved off screen. Spin is off at first.
-
-A fractal that fills more of space puts fewer points on its near side, so the dots grow with the
-fractal's dimension (log of the number of copies over log of 1/scale, with the rules counted
-through the growth rate of allowed sequences), from 1 pixel up. 10 million points (5 million on
-phones) take under a second to make. Drawing them is the slow part, so while the view moves only
-as many points as keep it smooth are drawn, with dots sized for that count, and all of them once
-it stops.
+The 3D version moved to its own repo, https://github.com/0danylo/chaos-game-3d, live at
+https://0danylo.github.io/chaos-game-3d/.
