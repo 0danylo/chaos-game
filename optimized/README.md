@@ -50,11 +50,13 @@ Those images are not saved here because each one is several MB.
 It is live at https://0danylo.github.io/chaos-game/. A workflow (`.github/workflows/pages.yml`)
 publishes only that page, plus redirects from its old addresses; nothing else in the repo is served.
 
-- **Rule sets:** Any vertex, Avoid center, and Block vertices. Avoid center skips any move that
-  would land inside a circle or a regular polygon (triangle to octagon) in the middle. Block vertices covers all the
-  restricted rules in `../fractals.py`: pick which steps from the last vertex are blocked, how many
-  same picks in a row it takes before the rule applies, and whether blocked picks still count as the
-  last pick (how `restricted_fractal_2` works).
+- **Rules:** Any vertex, or Block vertices, which covers all the restricted rules in
+  `../fractals.py`: pick which steps from the last vertex are blocked, how many same picks in a
+  row it takes before the rule applies, and whether blocked picks still count as the last pick
+  (how `restricted_fractal_2` works).
+- **Hole:** with either rule, skip any move that would land inside a circle or a regular polygon
+  (3 to 12 sides) in the middle, of a chosen size, with polygons turned by a chosen angle. A
+  circle with Any vertex is `avoiding_center_circle`.
 - **Shared settings:** sides, extra vertices (edge midpoints, center), and jump. Carpet and Vicsek
   are a square with midpoints or a center.
 - **Examples:** the fractals from `main.py` except its pentagon and hexagon flakes (48), as a
@@ -71,7 +73,9 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   buttons (hover, focus or tap).
 - **Links:** settings can be given in the address, as the projects page does when you click its
   chaos game picture: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
-  `jump`, `radius` (percent of the shape's size), `hole` (0 for a circle, or 3, 4, 5, 6, 8 sides),
+  `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3 to 12
+  sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
+  (degrees clockwise),
   `blocked` (signed steps, like `1,-1`), `nsame`, `raw` (0 or 1), `seed`, the view `x`, `y`, `s`
   (0 to 1 across the picture), and `turn` (degrees clockwise; the whole layout turns about the
   middle and shrinks to fit). Anything left out or unreadable keeps its usual value.
@@ -102,7 +106,7 @@ x1000 and x30,000, most views took about a second for 2 million points; examples
 circle examples (5, 6, 7, 47) about 100 seconds already at x30.
 
 Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
-against 0.04 to 0.57 for a region shifted by 2%). Avoid center, and "blocked picks still count"
+against 0.04 to 0.57 for a region shifted by 2%). A hole, and "blocked picks still count"
 with more than 1 same pick in a row, do not fit this form and use the plain method. A zoomed
 drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
 before zoom was added.
