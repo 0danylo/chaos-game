@@ -64,6 +64,9 @@ publishes only that page, plus redirects from its old addresses; nothing else in
 - **Drawing:** points, color by vertex, screen resolution, brightness scaling (linear by default,
   log, or clipped like `normalize_brightness` in `main.py`), and random seed. A typed jump keeps
   every digit; the arrows step by 0.0001.
+- **Undo:** Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings, Ctrl+Shift+Z or Ctrl+Y
+  redoes it. Dragging a slider counts as one change. Zooming is not undone, except the reset of
+  the view that comes with picking an example.
 - **Zoom:** scroll, pinch, drag, double-click, or the keyboard (+, −, arrows, 0). While the view
   moves, the last picture is stretched; when it stops, the fractal is drawn again with only the
   points that land in view.
