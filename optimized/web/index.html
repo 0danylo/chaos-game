@@ -17,6 +17,7 @@
   --fg: #1b1e22;
   --muted: #5f6873;
   --line: #d8dce1;
+  --faint: #a4abb3;
   --field: #ffffff;
   --accent: #2c6a87;
   --accent-fg: #ffffff;
@@ -29,13 +30,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131518; --fg: #e2e5e9; --muted: #98a1ab; --line: #2b3037; --field: #1b1e23;
+    --bg: #131518; --fg: #e2e5e9; --muted: #98a1ab; --line: #2b3037; --faint: #59616b; --field: #1b1e23;
     --accent: #7db5d0; --accent-fg: #0c151a; --stage: #08090b; --stage-fg: #8e97a1; --warn: #e3935f;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #131518; --fg: #e2e5e9; --muted: #98a1ab; --line: #2b3037; --field: #1b1e23;
+  --bg: #131518; --fg: #e2e5e9; --muted: #98a1ab; --line: #2b3037; --faint: #59616b; --field: #1b1e23;
   --accent: #7db5d0; --accent-fg: #0c151a; --stage: #08090b; --stage-fg: #8e97a1; --warn: #e3935f;
   color-scheme: dark;
 }
@@ -65,17 +66,41 @@ body {
   padding-right: 6px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   min-width: 0;
 }
 
 h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+/* "Projects / title", as on the other project pages */
+.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 18px; }
+.title .up { color: var(--muted); text-decoration: none; }
+.title .up:hover { color: var(--fg); }
+.title .sep { color: var(--faint); }
+.lede a { color: var(--accent); white-space: nowrap; }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
-section { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+section { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
 h2 {
   margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted);
+  letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
+}
+/* a label, a slider and a number (or a readout or button) on one line */
+.line { display: grid; grid-template-columns: 92px minmax(0, 1fr) 68px; gap: 10px; align-items: center; }
+.line > label, .line > .label { font-weight: 500; display: flex; align-items: center; gap: 5px; }
+.lab { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.checks > .label { font-weight: 500; width: 86px; }
+/* "?" buttons show their text on hover, focus or tap */
+.info {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; flex: none;
+  font: 600 10.5px/1 var(--sans); letter-spacing: 0; text-transform: none;
+  color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 50%; cursor: help;
+}
+.info:hover, .info[aria-expanded="true"] { color: var(--fg); border-color: var(--muted); }
+#tip {
+  position: fixed; z-index: 50; max-width: 270px; padding: 7px 10px; pointer-events: none;
+  font: 12.5px/1.4 var(--sans); color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 5px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 
 .field { display: flex; flex-direction: column; gap: 4px; }
@@ -126,7 +151,6 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
   background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
 }
 .btn:hover, .offsets button:hover { border-color: var(--muted); }
-.seed { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 
 .stage {
   display: flex; flex-direction: column; gap: 8px;
@@ -163,7 +187,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
 code { font-family: var(--mono); font-size: 12.5px; }
 
 .gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
-.gallery.collapsed .thumb:nth-child(n + 19) { display: none; }
+.gallery.collapsed .thumb:nth-child(n + 13) { display: none; }
 .thumb {
   display: block; padding: 0; aspect-ratio: 1; cursor: pointer; overflow: hidden;
   background: var(--stage); border: 2px solid transparent; border-radius: 4px;
@@ -177,7 +201,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
   font: 500 12.5px var(--sans); color: var(--accent); background: none; border: 0; padding: 0;
   cursor: pointer; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px;
 }
-.save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.save { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
 details > summary { cursor: pointer; font-weight: 500; }
 details[open] > summary { margin-bottom: 10px; }
 details > div { display: flex; flex-direction: column; gap: 10px; }
@@ -204,9 +228,8 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
 <div class="app">
   <aside class="panel">
     <header>
-      <h1>Chaos game explorer</h1>
-      <p class="lede">Pick a vertex (corner) of a shape at random, move part of the way toward it, and leave a dot. Repeat a few million times and a fractal appears.</p>
-      <p class="lede">Start from an example, then change the rules below. Scroll or pinch on the picture to zoom in.</p>
+      <div class="title"><a class="up" href="https://0danylo.github.io/">Projects</a><span class="sep" aria-hidden="true">/</span><h1>Chaos game explorer</h1></div>
+      <p class="lede">Pick a vertex at random, move part of the way to it, leave a dot, and repeat. Scroll or pinch the picture to zoom. <a href="3d/index.html">Try it in 3D</a></p>
     </header>
 
     <section>
@@ -219,62 +242,53 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
     </section>
 
     <section>
-      <h2>Rule set</h2>
-      <div class="segmented" role="radiogroup" aria-label="Rule set">
+      <h2>Rule <button class="info" id="rule-info" type="button" aria-label="How this rule works">?</button></h2>
+      <div class="segmented" role="radiogroup" aria-label="Rule">
         <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Any vertex</label>
         <input type="radio" name="rule" id="rule-circle" value="circle"><label for="rule-circle">Avoid circle</label>
         <input type="radio" name="rule" id="rule-restrict" value="restrict"><label for="rule-restrict">Block vertices</label>
       </div>
-      <p class="summary" id="summary"></p>
+      <div class="line" id="circle-params">
+        <span class="lab"><label for="radius">Radius</label><button class="info" type="button" aria-label="About the radius" data-tip="The circle's radius, as a % of the shape's size. A move that would land inside it is skipped.">?</button></span>
+        <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Radius">
+        <input type="number" id="radius" min="0" max="100" step="0.1">
+      </div>
+      <div class="field" id="restrict-params">
+        <span class="lab">Blocked steps from the last vertex <button class="info" type="button" aria-label="About blocked steps" data-tip="0 is the same vertex, +1 the next one in order, −1 the one before. The numbers on the picture show the order.">?</button></span>
+        <div class="offsets" id="offsets"></div>
+        <div class="line">
+          <span class="lab"><label for="nsame">In a row</label><button class="info" type="button" aria-label="About same picks in a row" data-tip="The rule only applies after this many same picks in a row. 1 means it always applies.">?</button></span>
+          <input type="range" id="nsame-r" min="1" max="10" step="1" aria-label="Same picks in a row">
+          <input type="number" id="nsame" min="1" max="20" step="1">
+        </div>
+        <span class="lab"><label class="check"><input type="checkbox" id="raw"> Blocked picks count as the last pick</label><button class="info" type="button" aria-label="About blocked picks" data-tip="When on, a blocked pick still becomes the last pick, so the next pick is judged from it.">?</button></span>
+      </div>
     </section>
 
     <section>
-      <h2>Shape and movement</h2>
-      <div class="field">
-        <label for="sides">Sides <span class="readout" id="vcount"></span></label>
-        <div class="slider"><input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides"><input type="number" id="sides" min="3" max="12" step="1"></div>
+      <h2>Shape</h2>
+      <div class="line">
+        <label for="sides">Sides</label>
+        <input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides">
+        <input type="number" id="sides" min="3" max="12" step="1">
       </div>
-      <div class="field">
-        <span class="label">Extra vertices</span>
-        <label class="check"><input type="checkbox" id="mid"> Midpoint of each edge</label>
+      <div class="checks">
+        <span class="label">Add</span>
+        <label class="check"><input type="checkbox" id="mid"> Edge midpoints</label>
         <label class="check"><input type="checkbox" id="center"> Center</label>
       </div>
-      <div class="field">
-        <label for="jump">Jump <span class="readout" id="jump-out"></span></label>
-        <div class="slider"><input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump"><input type="number" id="jump" min="1.01" max="10" step="0.001"></div>
-        <span class="hint">Each step moves 1/jump of the distance to the picked vertex.</span>
+      <div class="line">
+        <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
+        <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
+        <input type="number" id="jump" min="1.01" max="10" step="0.001">
       </div>
-    </section>
-
-    <section id="circle-params">
-      <h2>Avoid circle</h2>
-      <div class="field">
-        <label for="radius">Radius <span class="readout">% of the size</span></label>
-        <div class="slider"><input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Radius"><input type="number" id="radius" min="0" max="100" step="0.1"></div>
-        <span class="hint">A move that would land inside the circle is skipped.</span>
-      </div>
-    </section>
-
-    <section id="restrict-params">
-      <h2>Block vertices</h2>
-      <div class="field">
-        <span class="label">Blocked steps from the last vertex</span>
-        <div class="offsets" id="offsets"></div>
-        <span class="hint">0 is the same vertex, +1 the next one in order, −1 the one before. The numbers on the plot show the order.</span>
-      </div>
-      <div class="field">
-        <label for="nsame">Only after this many same picks in a row</label>
-        <div class="slider"><input type="range" id="nsame-r" min="1" max="10" step="1" aria-label="Same picks in a row"><input type="number" id="nsame" min="1" max="20" step="1"></div>
-        <span class="hint">1 means the rule always applies.</span>
-      </div>
-      <label class="check"><input type="checkbox" id="raw"> Blocked picks still count as the last pick</label>
     </section>
 
     <section>
       <h2>Drawing</h2>
       <div class="row">
         <div class="field">
-          <label for="points">Points</label>
+          <span class="lab"><label for="points">Points</label><button class="info" type="button" aria-label="About points" data-tip="Zoomed in, this counts only the points that land in view.">?</button></span>
           <select id="points">
             <option value="250000">250 thousand</option>
             <option value="500000">500 thousand</option>
@@ -295,28 +309,24 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
         </div>
       </div>
       <label class="check"><input type="checkbox" id="labels"> Show vertex numbers</label>
-      <div class="field">
-        <span class="label">Zoom <span class="readout" id="zoom-out">×1</span></span>
-        <span class="hint" id="zoom-hint">Scroll or pinch on the picture to zoom, drag to move, double-click to zoom in. When you stop, it redraws only what is in view. Zoomed in, Points counts the points that land in view.</span>
-      </div>
       <div class="field" id="save-field" hidden>
-        <label for="save-size">Save image</label>
         <div class="save">
-          <select id="save-size">
+          <select id="save-size" aria-label="Image size">
             <option value="2000">2000 × 2000 px</option>
             <option value="4000" selected>4000 × 4000 px</option>
             <option value="6000">6000 × 6000 px</option>
           </select>
           <button class="btn" id="save" type="button">Save PNG</button>
+          <button class="info" type="button" aria-label="About saving" data-tip="Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.">?</button>
         </div>
-        <span class="hint" id="save-hint">Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.</span>
+        <span class="hint" id="save-hint" hidden></span>
       </div>
       <details>
         <summary>More options</summary>
         <div>
           <div class="row">
             <div class="field">
-              <label for="res">Screen resolution</label>
+              <span class="lab"><label for="res">Resolution</label><button class="info" type="button" aria-label="About resolution" data-tip="How many pixels the picture is drawn with. Fewer pixels look brighter and smoother for the same points.">?</button></span>
               <select id="res">
                 <option value="600">600 px</option>
                 <option value="800">800 px</option>
@@ -326,7 +336,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
               </select>
             </div>
             <div class="field">
-              <label for="scale">Brightness</label>
+              <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Log shows faint detail. Linear shows where points pile up. Clipped makes any pixel hit 255 times or more full white.">?</button></span>
               <select id="scale">
                 <option value="log">Log</option>
                 <option value="linear">Linear</option>
@@ -334,15 +344,15 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
               </select>
             </div>
           </div>
-          <span class="hint">Log shows faint detail. Linear shows where points pile up. Clipped makes any pixel hit 255 times or more full white.</span>
-          <div class="field">
-            <label for="exposure">Exposure <span class="readout" id="exposure-out"></span></label>
+          <div class="line">
+            <label for="exposure">Exposure</label>
             <input type="range" id="exposure" min="0.25" max="6" step="0.05">
+            <span class="readout" id="exposure-out"></span>
           </div>
-          <div class="field">
-            <label for="seed">Random seed</label>
-            <div class="seed"><input type="number" id="seed" min="0" step="1"><button class="btn" id="reseed" type="button">New seed</button></div>
-            <span class="hint">The same seed and settings always draw the same picture.</span>
+          <div class="line">
+            <span class="lab"><label for="seed">Seed</label><button class="info" type="button" aria-label="About the seed" data-tip="The same seed and settings always draw the same picture.">?</button></span>
+            <input type="number" id="seed" min="0" step="1">
+            <button class="btn" id="reseed" type="button">New</button>
           </div>
         </div>
       </details>
@@ -353,7 +363,7 @@ details > div { display: flex; flex-direction: column; gap: 10px; }
 
   <main class="stage">
     <div class="plot">
-      <div class="square" id="square" tabindex="0" role="group" aria-label="Fractal view. Plus and minus zoom, arrow keys move, 0 resets." aria-describedby="zoom-hint">
+      <div class="square" id="square" tabindex="0" role="group" aria-label="Fractal view. Plus and minus zoom, arrow keys move, 0 resets.">
         <canvas id="plot" aria-label="Fractal"></canvas>
         <canvas id="overlay" aria-hidden="true"></canvas>
         <button class="zoom-reset" id="zoom-reset" type="button" hidden>Reset zoom</button>
@@ -1111,7 +1121,6 @@ function zoomLabel(s) {
 
 function syncZoom() {
   const zoomed = state.view.s < 1;
-  $("zoom-out").textContent = zoomLabel(state.view.s);
   $("zoom-reset").hidden = !zoomed;
   $("status-r").textContent = [zoomed ? zoomLabel(state.view.s) : "", lastMs == null ? "" : `${Math.round(lastMs)} ms`]
     .filter(Boolean).join(" · ");
@@ -1267,6 +1276,72 @@ function bindZoom() {
   $("zoom-reset").addEventListener("click", resetView);
 }
 
+// ---------- "?" tips ----------
+// Each .info button shows its data-tip text on hover, focus or tap.
+const tip = document.createElement("div");
+tip.id = "tip";
+tip.setAttribute("role", "tooltip");
+tip.hidden = true;
+let tipOwner = null;
+
+function placeTip() {
+  const r = tipOwner.getBoundingClientRect();
+  tip.style.left = tip.style.top = "0px";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = Math.min(innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+  const y = r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+
+function openTip(b) {
+  closeTip();
+  tipOwner = b;
+  tip.textContent = b.dataset.tip;
+  tip.hidden = false;
+  b.setAttribute("aria-expanded", "true");
+  b.setAttribute("aria-describedby", "tip");
+  placeTip();
+}
+
+function closeTip() {
+  if (!tipOwner) return;
+  tipOwner.removeAttribute("aria-expanded");
+  tipOwner.removeAttribute("aria-describedby");
+  tipOwner = null;
+  tip.hidden = true;
+}
+
+// some tips follow the settings, so a shown one is updated
+function refreshTip() {
+  if (tipOwner) { tip.textContent = tipOwner.dataset.tip; placeTip(); }
+}
+
+function bindTips() {
+  document.body.appendChild(tip);
+  for (const b of document.querySelectorAll(".info")) {
+    b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") openTip(b); });
+    b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && tipOwner === b) closeTip(); });
+    b.addEventListener("focus", () => openTip(b));
+    b.addEventListener("blur", () => { if (tipOwner === b) closeTip(); });
+    // a tap opens it, a second tap closes it
+    // A tap focuses the button first, which opens the tip, so a tap toggles from the
+    // state before it began.
+    let openAtDown = false;
+    b.addEventListener("pointerdown", () => { openAtDown = tipOwner === b; });
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (e.pointerType === "mouse") openTip(b);
+      else if (e.detail ? openAtDown : tipOwner === b) closeTip();
+      else openTip(b);
+    });
+  }
+  document.addEventListener("pointerdown", (e) => { if (tipOwner && !e.target.closest(".info")) closeTip(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTip(); });
+  document.querySelector(".panel").addEventListener("scroll", closeTip, { passive: true });
+  addEventListener("scroll", closeTip, { passive: true });
+}
+
 // ---------- controls ----------
 function fmtPct(x) { return (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%"; }
 
@@ -1311,8 +1386,7 @@ function syncUI() {
   $("center").checked = state.center;
   $("jump").value = state.jump;
   $("jump-r").value = state.jump;
-  $("jump-out").textContent = `moves ${fmtPct(1 / state.jump)}`;
-  $("vcount").textContent = `${vertexCount(state)} vertices`;
+  $("jump-info").dataset.tip = `Each step moves 1/${+state.jump.toFixed(3)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
   $("radius").value = $("radius-r").value = state.radius;
   $("nsame").value = $("nsame-r").value = state.nsame;
   $("raw").checked = state.raw;
@@ -1327,7 +1401,8 @@ function syncUI() {
   $("circle-params").hidden = state.rule !== "circle";
   $("restrict-params").hidden = state.rule !== "restrict";
   buildOffsets();
-  $("summary").textContent = summaryText();
+  $("rule-info").dataset.tip = summaryText();
+  refreshTip();
   syncGallery();
 }
 
@@ -1397,7 +1472,6 @@ function renderThumbs() {
 }
 
 // ---------- saving ----------
-const SAVE_HINT = "Saves what is in view, with more points so it looks as dense as on screen. Bigger sizes take longer.";
 let saving = null;   // the worker drawing the image being saved
 
 function slug(text) {
@@ -1418,12 +1492,17 @@ function endSave(hint) {
   if (saving) saving.terminate();
   saving = null;
   $("save").textContent = "Save PNG";
-  $("save-hint").textContent = hint;
+  saveHint(hint);
+}
+
+function saveHint(text) {
+  $("save-hint").textContent = text || "";
+  $("save-hint").hidden = !text;
 }
 
 // Draws the current view again at the chosen size, in its own worker, and downloads it.
 function save() {
-  if (saving) { endSave(SAVE_HINT); return; }   // the button cancels while saving
+  if (saving) { endSave(""); return; }   // the button cancels while saving
   const W = +$("save-size").value;
   const view = { ...state.view };
   // as many points per pixel as on screen
@@ -1433,16 +1512,16 @@ function save() {
   const w = new Worker(workerURL);
   saving = w;
   $("save").textContent = "Cancel";
-  $("save-hint").textContent = "Drawing… 0%";
+  saveHint("Drawing… 0%");
   const fail = () => endSave("This size is too large for this browser. Try a smaller one.");
   w.onerror = (e) => { e.preventDefault(); fail(); };
   w.onmessage = (e) => {
     const m = e.data;
     if (saving !== w) return;
     if (m.error) { fail(); return; }
-    if (m.progress != null) { $("save-hint").textContent = `Drawing… ${Math.round(m.progress * 100)}%`; return; }
+    if (m.progress != null) { saveHint(`Drawing… ${Math.round(m.progress * 100)}%`); return; }
     if (!m.drawn) { endSave("Nothing to save: no points land in this view."); return; }
-    $("save-hint").textContent = "Making the PNG…";
+    saveHint("Making the PNG…");
     w.terminate();
     try {
       const c = document.createElement("canvas");
@@ -1452,7 +1531,7 @@ function save() {
         if (saving !== w) return;
         if (!blob) { fail(); return; }
         download(blob, name);
-        endSave(m.capped || m.stuck ? `Saved, but it stopped early with ${m.drawn.toLocaleString()} points.` : SAVE_HINT);
+        endSave(m.capped || m.stuck ? `Saved, but it stopped early with ${m.drawn.toLocaleString()} points.` : "");
       }, "image/png");
     } catch { fail(); }
   };
@@ -1508,6 +1587,7 @@ function init() {
   });
 
   bindZoom();
+  bindTips();
   watchPlotSize();
   syncUI();
   syncZoom();

@@ -63,6 +63,8 @@ It is live at https://0danylo.github.io/chaos-game/optimized/web/.
   points that land in view.
 - **Save:** PNG at 2000, 4000 or 6000 px of whatever is in view, with the points scaled up so it
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
+- **Help on hover:** the longer explanations sit behind small "?" buttons (hover, focus or tap),
+  and the less used settings are under "More options", so the panel fits on a laptop screen.
 
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
@@ -94,3 +96,24 @@ against 0.04 to 0.57 for a region shifted by 2%). Avoid circle, and "blocked pic
 with more than 1 same pick in a row, do not fit this form and use the plain method. A zoomed
 drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
 before zoom was added.
+
+### 3D
+
+`web/3d/index.html` plays the same game with the corners of a solid, live at
+https://0danylo.github.io/chaos-game/optimized/web/3d/. It requires WebGL 2.
+
+- **Shapes:** tetrahedron, cube, octahedron, dodecahedron and icosahedron, with edge midpoints,
+  face centers or the center added. A cube with edge midpoints at jump 1.5 is the Menger sponge.
+- **Rules:** any vertex, no repeats, or no neighbors (never a vertex at the shortest distance from
+  the last one).
+- **Looks:** Solid keeps the nearest point in each pixel and shades it with eye-dome lighting
+  (darker where nearby points are closer to the eye), which brings out holes and edges. Glow adds
+  up every point like the 2D page, optionally dimmer toward the back.
+- **View:** drag to turn, shift or right drag (or two fingers) to move, scroll or pinch to zoom,
+  arrows, +, − and 0 on the keyboard. It spins on its own unless the system asks for less motion.
+
+In the solid look, a fractal that fills more of space puts fewer points on its near surface, so
+the dots grow with the fractal's dimension (log of the number of copies over log of 1/scale, with
+the rules counted through the growth rate of allowed sequences): 1 pixel for the Sierpinski
+tetrahedron (dimension 2), 3 for the Menger sponge (2.73) at 2 million points. 2 million points
+take about 0.2 seconds to make.
