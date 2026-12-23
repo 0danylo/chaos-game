@@ -62,11 +62,11 @@ body {
 
 .panel {
   overflow-y: auto;
-  padding-block: 18px 28px;
+  padding-block: 18px 12px;
   padding-right: 6px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -78,7 +78,7 @@ h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .title .sep { color: var(--faint); }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
-section { display: flex; flex-direction: column; gap: 9px; padding-top: 6px; }
+section { display: flex; flex-direction: column; gap: 8px; }
 h2 {
   margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
@@ -181,7 +181,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
   font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .status .warn { color: var(--warn); }
-.foot { font-size: 12px; color: var(--muted); margin: 0; }
+.foot { font-size: 12px; color: var(--muted); margin: -4px 0 0; }
 .foot a, .lede a { color: var(--accent); }
 code { font-family: var(--mono); font-size: 12.5px; }
 
@@ -419,9 +419,9 @@ function seedRng(seed) {
 
 // For a polygon in the center, each edge as its outward normal and distance from the middle;
 // a point is inside when it is within that distance along every normal. Null for a circle.
-function holeEdges(hole, r) {
+function holeEdges(hole, r, turn) {
   if (!hole) return null;
-  const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + Math.PI / hole, out = new Float64Array(hole * 2);
+  const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + Math.PI / hole + turn, out = new Float64Array(hole * 2);
   for (let k = 0; k < hole; k++) { const a = a0 + 2 * Math.PI * k / hole; out[2 * k] = Math.cos(a); out[2 * k + 1] = Math.sin(a); }
   return { n: out, d: r * Math.cos(Math.PI / hole) };
 }
@@ -447,7 +447,7 @@ function setup(m) {
     target: m.points, verts: m.verts, V, jump: m.jump, forb, n,
     rule: m.rule === "circle" ? 1 : m.rule === "restrict" ? 2 : 0,
     raw: !!m.raw, hist: new Int32Array(n), rawHist: new Int32Array(n),
-    cx: W / 2, cy: W / 2, r2: m.r * m.r, edges: holeEdges(m.hole, m.r),
+    cx: W / 2, cy: W / 2, r2: m.r * m.r, edges: holeEdges(m.hole, m.r, m.turn),
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
     px: m.verts[0], py: m.verts[1], rng: seedRng(m.seed), burn: 64,
     allBlocked: m.rule === "restrict" && forb.every(x => x === 1),
@@ -852,7 +852,7 @@ const PRESETS = [
 // Blocked steps are stored signed (-1 = the vertex before) so they keep their meaning when the vertex count changes.
 function presetState(p) {
   const [fn, ...a] = p;
-  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: 0, blocked: [], nsame: 1, raw: false };
+  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: 0, blocked: [], nsame: 1, raw: false, turn: 0 };
   switch (fn) {
     case "nflake": Object.assign(s, { sides: a[0], jump: a[1] }); break;
     case "carpet": Object.assign(s, { sides: 4, mid: true, jump: a[0] }); break;
@@ -909,6 +909,13 @@ function vertices(s, W) {
     const cy = v.reduce((t, p) => t + p[1], 0) / v.length;
     v.push([cx, cy]);
   }
+  // A link from the projects page can turn the whole layout about the middle (clockwise, in
+  // degrees), shrunk so the turned square still fits. The avoided center turns with it.
+  if (s.turn) {
+    const t = s.turn * Math.PI / 180, c = W / 2, k = 1 / (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
+    v = v.map(([x, y]) => [c + k * ((x - c) * Math.cos(t) - (y - c) * Math.sin(t)), c + k * ((x - c) * Math.sin(t) + (y - c) * Math.cos(t))]);
+    return { v, size: size * k };
+  }
   return { v, size };
 }
 
@@ -925,9 +932,9 @@ function vertexColors(V) {
 // The center shape to avoid: a circle (hole 0) or a regular polygon with `hole` sides, reaching
 // r from the middle. A polygon stands like the outer shapes: a square on an edge, the others on
 // a corner pointing up. Returns the polygon's corners, or null for a circle.
-function holeCorners(hole, cx, cy, r) {
+function holeCorners(hole, cx, cy, r, turn) {
   if (!hole) return null;
-  const a0 = hole === 4 ? -Math.PI / 4 : -Math.PI / 2;
+  const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + turn;
   return Array.from({ length: hole }, (_, k) => {
     const a = a0 + 2 * Math.PI * k / hole;
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
@@ -1067,7 +1074,7 @@ function jobMessage(s, W, points, view) {
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
   return {
     type: "render", W, verts, points, jump: s.jump,
-    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, blocked: [...blockedSet(s, V)],
+    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, turn: s.turn * Math.PI / 180, blocked: [...blockedSet(s, V)],
     nsame: s.nsame, raw: s.raw, seed: s.seed, color: s.color,
     colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
     view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES,
@@ -1110,7 +1117,7 @@ function drawOverlay() {
     octx.strokeStyle = "rgba(160, 200, 225, 0.45)";
     octx.lineWidth = Math.max(1, W / 700);
     octx.beginPath();
-    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r);
+    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r, state.turn * Math.PI / 180);
     if (corners) { corners.forEach(([px, py], k) => (k ? octx.lineTo(px, py) : octx.moveTo(px, py))); octx.closePath(); }
     else octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
     octx.stroke();
@@ -1625,6 +1632,7 @@ function init() {
     resizeTimer = setTimeout(drawOverlay, 150);
   });
 
+  readLink();
   bindZoom();
   bindTips();
   watchPlotSize();
@@ -1632,6 +1640,36 @@ function init() {
   syncZoom();
   render();
   renderThumbs();
+}
+
+// Settings from the address, as the projects page sends them, for example
+// ?rule=restrict&sides=5&blocked=1,-1&nsame=2&jump=2. Anything missing or unreadable is left
+// as it is. A link that sets anything starts from the plain square, not the first example.
+function readLink() {
+  const q = new URLSearchParams(location.search);
+  if (![...q.keys()].length) return;
+  const num = (k, lo, hi, int) => {
+    if (!q.has(k)) return undefined;
+    const x = Number(q.get(k));
+    return Number.isFinite(x) && x >= lo && x <= hi && (!int || Number.isInteger(x)) ? x : undefined;
+  };
+  const flag = (k) => (q.get(k) === "1" ? true : q.get(k) === "0" ? false : undefined);
+  const base = presetState(["nflake", 4, 2]);
+  const set = {
+    rule: ["polygon", "restrict", "circle"].includes(q.get("rule")) ? q.get("rule") : undefined,
+    sides: num("sides", 3, 12, true), mid: flag("mid"), center: flag("center"),
+    jump: num("jump", 1.01, 10), radius: num("radius", 0, 100), hole: [0, 3, 4, 5, 6, 8].includes(num("hole", 0, 8, true)) ? num("hole", 0, 8, true) : undefined,
+    nsame: num("nsame", 1, 20, true), raw: flag("raw"), turn: num("turn", -360, 360), seed: num("seed", 0, 2 ** 32, true),
+  };
+  if (q.has("blocked")) {
+    const list = q.get("blocked").split(",").filter((x) => x.trim() !== "").map(Number);
+    if (list.every(Number.isInteger)) set.blocked = list;
+  }
+  for (const k in set) if (set[k] === undefined) delete set[k];
+  if (!Object.keys(set).length) return;
+  Object.assign(state, base, set, { example: null });
+  const x = num("x", 0, 1), y = num("y", 0, 1), sz = num("s", MIN_S, 1);
+  if (sz !== undefined && sz < 1) state.view = { x: Math.min(x || 0, 1 - sz), y: Math.min(y || 0, 1 - sz), s: sz };
 }
 
 init();
