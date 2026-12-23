@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Chaos Game Explorer</title>
 <meta name="description" content="Draw fractals with the chaos game: pick a vertex at random, move part of the way toward it, leave a dot, repeat. Try the examples, change the rules, and zoom in.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230c0e11'/%3E%3Cpath fill='%237db5d0' d='M8 2l1.5 2.6h-3zM6.5 4.6L8 7.2H5zM9.5 4.6L11 7.2H8zM5 7.2l1.5 2.6h-3zM11 7.2l1.5 2.6h-3zM3.5 9.8L5 12.4H2zM6.5 9.8L8 12.4H5zM9.5 9.8L11 12.4H8zM12.5 9.8L14 12.4h-3z'/%3E%3C/svg%3E">
+<link rel="icon" href="icons/chaos-32.png" sizes="32x32">
+<link rel="icon" href="icons/chaos.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/chaos-180.png">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,7 +128,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.segmented { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.segmented { position: relative; display: grid; grid-template-columns: repeat(2, 1fr); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented label {
   text-align: center; padding: 7px 4px; cursor: pointer; font-size: 13px; line-height: 1.25;
@@ -139,6 +141,8 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
 .summary { margin: 0; padding: 9px 11px; background: var(--field); border: 1px solid var(--line); border-radius: 5px; font-size: 13px; }
 
 .offsets { display: flex; flex-wrap: wrap; gap: 5px; }
+.line.top { align-items: start; }
+.line.top > .lab { min-height: 28px; }
 .offsets button {
   font: 12.5px var(--mono); min-width: 38px; padding: 5px 6px; cursor: pointer;
   background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 4px;
@@ -241,36 +245,44 @@ code { font-family: var(--mono); font-size: 12.5px; }
       <h2>Rule <button class="info" id="rule-info" type="button" aria-label="How this rule works">?</button></h2>
       <div class="segmented" role="radiogroup" aria-label="Rule">
         <input type="radio" name="rule" id="rule-polygon" value="polygon"><label for="rule-polygon">Any vertex</label>
-        <input type="radio" name="rule" id="rule-circle" value="circle"><label for="rule-circle">Avoid center</label>
         <input type="radio" name="rule" id="rule-restrict" value="restrict"><label for="rule-restrict">Block vertices</label>
       </div>
-      <div class="field" id="circle-params">
-        <div class="line">
-          <label for="hole">Center</label>
-          <select id="hole" style="grid-column: span 2">
-            <option value="0">Circle</option>
-            <option value="3">Triangle</option>
-            <option value="4">Square</option>
-            <option value="5">Pentagon</option>
-            <option value="6">Hexagon</option>
-            <option value="8">Octagon</option>
-          </select>
-        </div>
-        <div class="line">
-          <span class="lab"><label for="radius">Size</label><button class="info" type="button" aria-label="About the size" data-tip="How far the center shape reaches from the middle, as a % of the outer shape's size. A move that would land inside it is skipped.">?</button></span>
-          <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Size">
-          <input type="number" id="radius" min="0" max="100" step="0.1">
-        </div>
-      </div>
       <div class="field" id="restrict-params">
-        <span class="lab">Blocked steps from the last vertex <button class="info" type="button" aria-label="About blocked steps" data-tip="0 is the same vertex, +1 the next one in order, −1 the one before. The numbers on the picture show the order.">?</button></span>
-        <div class="offsets" id="offsets"></div>
+        <div class="line top">
+          <span class="lab">Blocked <button class="info" type="button" aria-label="About blocked steps" data-tip="Steps from the last vertex that cannot be picked next. 0 is the same vertex, +1 the next one in order, −1 the one before. The numbers on the picture show the order.">?</button></span>
+          <div class="offsets" id="offsets" style="grid-column: span 2"></div>
+        </div>
         <div class="line">
           <span class="lab"><label for="nsame">In a row</label><button class="info" type="button" aria-label="About same picks in a row" data-tip="The rule only applies after this many same picks in a row. 1 means it always applies.">?</button></span>
           <input type="range" id="nsame-r" min="1" max="10" step="1" aria-label="Same picks in a row">
           <input type="number" id="nsame" min="1" max="20" step="1">
         </div>
         <span class="lab"><label class="check"><input type="checkbox" id="raw"> Blocked picks count as the last pick</label><button class="info" type="button" aria-label="About blocked picks" data-tip="When on, a blocked pick still becomes the last pick, so the next pick is judged from it.">?</button></span>
+      </div>
+      <div class="line">
+        <span class="lab"><label for="hole">Hole</label><button class="info" type="button" aria-label="About the hole" data-tip="A move that would land inside this shape in the middle is skipped, with either rule. The number turns a polygon clockwise, in degrees; at 0 it stands like the outer shapes.">?</button></span>
+        <select id="hole">
+          <option value="-1">None</option>
+          <option value="0">Circle</option>
+          <option value="3">Triangle</option>
+          <option value="4">Square</option>
+          <option value="5">Pentagon</option>
+          <option value="6">Hexagon</option>
+          <option value="7">Heptagon</option>
+          <option value="8">Octagon</option>
+          <option value="9">Nonagon</option>
+          <option value="10">Decagon</option>
+          <option value="11">Hendecagon</option>
+          <option value="12">Dodecagon</option>
+        </select>
+        <input type="number" id="hole-angle" min="-180" max="180" step="1" aria-label="Angle of the hole, degrees clockwise">
+      </div>
+      <div class="field" id="hole-params">
+        <div class="line">
+          <span class="lab"><label for="radius">Size</label><button class="info" type="button" aria-label="About the size" data-tip="How far the center shape reaches from the middle, as a % of the outer shape's size.">?</button></span>
+          <input type="range" id="radius-r" min="0" max="60" step="0.1" aria-label="Size">
+          <input type="number" id="radius" min="0" max="100" step="0.1">
+        </div>
       </div>
     </section>
 
@@ -420,7 +432,7 @@ function seedRng(seed) {
 // For a polygon in the center, each edge as its outward normal and distance from the middle;
 // a point is inside when it is within that distance along every normal. Null for a circle.
 function holeEdges(hole, r, turn) {
-  if (!hole) return null;
+  if (hole < 3) return null;
   const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + Math.PI / hole + turn, out = new Float64Array(hole * 2);
   for (let k = 0; k < hole; k++) { const a = a0 + 2 * Math.PI * k / hole; out[2 * k] = Math.cos(a); out[2 * k + 1] = Math.sin(a); }
   return { n: out, d: r * Math.cos(Math.PI / hole) };
@@ -445,7 +457,7 @@ function setup(m) {
     // the view, as the top-left corner and a scale from canvas units to output pixels
     x0: m.view.x * W, y0: m.view.y * W, scale: 1 / m.view.s,
     target: m.points, verts: m.verts, V, jump: m.jump, forb, n,
-    rule: m.rule === "circle" ? 1 : m.rule === "restrict" ? 2 : 0,
+    rule: m.rule === "restrict" ? 2 : 0, avoid: m.hole >= 0 && m.r > 0,
     raw: !!m.raw, hist: new Int32Array(n), rawHist: new Int32Array(n),
     cx: W / 2, cy: W / 2, r2: m.r * m.r, edges: holeEdges(m.hole, m.r, m.turn),
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
@@ -469,7 +481,7 @@ function setup(m) {
 function buildLists(B, m) {
   const { verts, V, W, n, forb } = B;
   const raw = m.rule === "restrict" && m.raw;
-  if (m.view.s >= 1 || m.rule === "circle" || (raw && n > 1)) return null;
+  if (m.view.s >= 1 || (m.hole >= 0 && m.r > 0) || (raw && n > 1)) return null;
   const r = 1 - 1 / m.jump;
   let hx0 = Infinity, hx1 = -Infinity, hy0 = Infinity, hy1 = -Infinity;
   for (let j = 0; j < V; j++) {
@@ -594,7 +606,7 @@ function buildLists(B, m) {
 // Runs the chaos game for up to `maxMoves` moves, stopping early once `want` more points
 // land in view. Stops as stuck when almost every pick is skipped.
 function step(B, want, maxMoves) {
-  const { count, cr, cg, cb, verts, V, jump, rule, forb, n, hist, rawHist, raw, cx, cy, r2, edges, W, colR, colG, colB, x0, y0, scale, lists } = B;
+  const { count, cr, cg, cb, verts, V, jump, rule, avoid, forb, n, hist, rawHist, raw, cx, cy, r2, edges, W, colR, colG, colB, x0, y0, scale, lists } = B;
   const en = edges && edges.n, ed = edges && edges.d, ek = edges ? en.length : 0;
   let [a, b, c, d] = B.rng;
   // sfc32
@@ -618,32 +630,35 @@ function step(B, want, maxMoves) {
     if (++tries > maxTries) { B.stuck = true; break; }
     const j = (next() * V / 4294967296) | 0;
 
-    if (rule === 2) {
-      const h = raw ? rawHist : hist;
+    // a pick becomes the last pick once it is used, or straight away if blocked picks count
+    const h = rule === 2 ? (raw ? rawHist : hist) : null;
+    if (h) {
       let same = true;
       for (let i = 1; i < n; i++) if (h[i] !== h[0]) { same = false; break; }
       let off = j - h[n - 1];
       if (off < 0) off += V;
-      const blocked = same && forb[off] === 1;
-      if (raw || !blocked) {
-        for (let i = 0; i < n - 1; i++) h[i] = h[i + 1];
-        h[n - 1] = j;
+      if (same && forb[off] === 1) {
+        if (raw) { for (let i = 0; i < n - 1; i++) h[i] = h[i + 1]; h[n - 1] = j; }
+        continue;
       }
-      if (blocked) continue;
-      // state for buildLists: last vertex used and its run, up to n
-      if (j === u) { if (run < n) run++; } else { u = j; run = 1; }
     }
 
     const nx = px + (verts[2 * j] - px) * f;
     const ny = py + (verts[2 * j + 1] - py) * f;
-    if (rule === 1) {
+    if (avoid) {
       const dx = nx - cx, dy = ny - cy;
-      if (dx * dx + dy * dy < r2) {
-        if (!en) continue;
-        let inside = true;
-        for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) { inside = false; break; }
-        if (inside) continue;
+      let inside = dx * dx + dy * dy < r2;
+      if (inside && en) for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) { inside = false; break; }
+      if (inside) {
+        if (h && raw) { for (let i = 0; i < n - 1; i++) h[i] = h[i + 1]; h[n - 1] = j; }
+        continue;
       }
+    }
+    if (h) {
+      for (let i = 0; i < n - 1; i++) h[i] = h[i + 1];
+      h[n - 1] = j;
+      // state for buildLists: last vertex used and its run, up to n
+      if (j === u) { if (run < n) run++; } else { u = j; run = 1; }
     }
     px = nx; py = ny;
     moves++;
@@ -852,12 +867,12 @@ const PRESETS = [
 // Blocked steps are stored signed (-1 = the vertex before) so they keep their meaning when the vertex count changes.
 function presetState(p) {
   const [fn, ...a] = p;
-  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: 0, blocked: [], nsame: 1, raw: false, turn: 0 };
+  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: -1, holeAngle: 0, blocked: [], nsame: 1, raw: false, turn: 0 };
   switch (fn) {
     case "nflake": Object.assign(s, { sides: a[0], jump: a[1] }); break;
     case "carpet": Object.assign(s, { sides: 4, mid: true, jump: a[0] }); break;
     case "vicsek": Object.assign(s, { sides: 4, center: true, jump: a[0] }); break;
-    case "avoiding_center_circle": Object.assign(s, { rule: "circle", sides: 4, radius: +(a[0] / 950 * 100).toFixed(2), jump: a[1] }); break;
+    case "avoiding_center_circle": Object.assign(s, { sides: 4, hole: 0, radius: +(a[0] / 950 * 100).toFixed(2), jump: a[1] }); break;
     case "no_neighbors_n_away_cw": Object.assign(s, { rule: "restrict", sides: a[0], blocked: [-a[1]], jump: a[2] }); break;
     case "no_repeats_if_last_n_same": Object.assign(s, { rule: "restrict", sides: a[0], blocked: [0], nsame: a[1], jump: a[2] }); break;
     case "no_neighbors_if_last_n_same": Object.assign(s, { rule: "restrict", sides: a[0], blocked: [1, -1], nsame: a[1], jump: a[2] }); break;
@@ -933,7 +948,7 @@ function vertexColors(V) {
 // r from the middle. A polygon stands like the outer shapes: a square on an edge, the others on
 // a corner pointing up. Returns the polygon's corners, or null for a circle.
 function holeCorners(hole, cx, cy, r, turn) {
-  if (!hole) return null;
+  if (hole < 3) return null;
   const a0 = (hole === 4 ? -Math.PI / 4 : -Math.PI / 2) + turn;
   return Array.from({ length: hole }, (_, k) => {
     const a = a0 + 2 * Math.PI * k / hole;
@@ -962,10 +977,10 @@ function exampleName(p) {
   if (fn === "vicsek") return "Vicsek fractal";
   if (fn === "nflake" && s.sides === 3 && s.jump === 2) return "Sierpinski triangle";
   const parts = [SHAPES[s.sides] || `${s.sides} sides`];
-  if (s.rule === "circle") parts.push(`avoid circle (radius ${Math.round(s.radius)}%)`);
   if (s.rule === "restrict") {
     parts.push(`skip ${blockedText(s)}` + (s.nsame > 1 ? ` after ${s.nsame} in a row` : "") + (s.raw ? " (blocked picks count)" : ""));
   }
+  if (s.hole >= 0) parts.push(`avoid ${HOLE_NAMES[s.hole]} (radius ${Math.round(s.radius)}%)`);
   parts.push(`jump ${s.jump}`);
   return parts.join(" · ");
 }
@@ -1074,7 +1089,7 @@ function jobMessage(s, W, points, view) {
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
   return {
     type: "render", W, verts, points, jump: s.jump,
-    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, turn: s.turn * Math.PI / 180, blocked: [...blockedSet(s, V)],
+    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, turn: (s.turn + s.holeAngle) * Math.PI / 180, blocked: [...blockedSet(s, V)],
     nsame: s.nsame, raw: s.raw, seed: s.seed, color: s.color,
     colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
     view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES,
@@ -1113,11 +1128,11 @@ function drawOverlay() {
   octx.textAlign = "center";
   octx.textBaseline = "middle";
   const r = state.radius / 100 * size / s;
-  if (state.rule === "circle" && state.radius > 0 && r < 1e5 * W) {
+  if (state.hole >= 0 && state.radius > 0 && r < 1e5 * W) {
     octx.strokeStyle = "rgba(160, 200, 225, 0.45)";
     octx.lineWidth = Math.max(1, W / 700);
     octx.beginPath();
-    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r, state.turn * Math.PI / 180);
+    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r, (state.turn + state.holeAngle) * Math.PI / 180);
     if (corners) { corners.forEach(([px, py], k) => (k ? octx.lineTo(px, py) : octx.moveTo(px, py))); octx.closePath(); }
     else octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
     octx.stroke();
@@ -1387,19 +1402,19 @@ function bindTips() {
 function fmtPct(x) { return (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%"; }
 // the jump as entered, up to 10 decimals
 const fmtJump = (x) => String(+x.toFixed(10));
-const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 8: "octagon" };
+const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 7: "heptagon", 8: "octagon", 9: "nonagon", 10: "decagon", 11: "hendecagon", 12: "dodecagon" };
 
 function summaryText() {
   const move = `move 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to it`;
-  if (state.rule === "polygon") return `Pick any vertex at random and ${move}. Plot the point and repeat.`;
-  if (state.rule === "circle") return `Pick any vertex at random and ${move}. If that would land inside the ${HOLE_NAMES[state.hole] || "shape"} in the center, stay put and pick again.`;
+  const avoid = state.hole >= 0 && state.radius > 0 ? ` If a move would land inside the ${HOLE_NAMES[state.hole]} in the center, skip it.` : "";
+  if (state.rule === "polygon") return `Pick any vertex at random and ${move}. Plot the point and repeat.${avoid}`;
   const V = vertexCount(state);
   const list = [...blockedSet(state, V)].sort((a, b) => signed(a, V) - signed(b, V)).map(d => stepLabel(d, V));
-  if (!list.length) return `Nothing is blocked, so this works like Polygon. Pick blocked steps below.`;
+  if (!list.length) return `Nothing is blocked, so this works like Any vertex. Pick blocked steps below.${avoid}`;
   const last = state.raw ? "the last pick, even a blocked one" : "the last vertex used";
   const what = state.raw ? "picks" : "vertices used";
   const when = state.nsame > 1 ? `, but only when the last ${state.nsame} ${what} were all the same` : "";
-  return `Pick a vertex at random. Skip it if it is ${list.join(" or ")} steps from ${last}${when}. Otherwise ${move}.`;
+  return `Pick a vertex at random. Skip it if it is ${list.join(" or ")} steps from ${last}${when}. Otherwise ${move}.${avoid}`;
 }
 
 function buildOffsets() {
@@ -1433,6 +1448,7 @@ function syncUI() {
   $("jump-info").dataset.tip = `Each step moves 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
   $("radius").value = $("radius-r").value = state.radius;
   $("hole").value = state.hole;
+  $("hole-angle").value = state.holeAngle;
   $("nsame").value = $("nsame-r").value = state.nsame;
   $("raw").checked = state.raw;
   $("points").value = state.points;
@@ -1443,7 +1459,10 @@ function syncUI() {
   $("exposure-out").textContent = `×${state.exposure.toFixed(2)}`;
   $("seed").value = state.seed;
   $("labels").checked = state.labels;
-  $("circle-params").hidden = state.rule !== "circle";
+  $("hole-params").hidden = state.hole < 0;
+  // the angle box only for polygons; otherwise the menu takes its place
+  $("hole-angle").hidden = state.hole < 3;
+  $("hole").style.gridColumn = state.hole < 3 ? "span 2" : "";
   $("restrict-params").hidden = state.rule !== "restrict";
   buildOffsets();
   $("rule-info").dataset.tip = summaryText();
@@ -1603,6 +1622,7 @@ function init() {
   bindPair("sides-r", "sides", "sides", (v) => parseInt(v, 10), 3, 12);
   bindPair("jump-r", "jump", "jump", parseFloat, 1.01, 10);
   bindPair("radius-r", "radius", "radius", parseFloat, 0, 100);
+  $("hole-angle").addEventListener("change", (e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) { state.holeAngle = Math.min(180, Math.max(-180, x)); changed(true); } });
   bindPair("nsame-r", "nsame", "nsame", (v) => parseInt(v, 10), 1, 20);
   $("mid").addEventListener("change", (e) => { state.mid = e.target.checked; changed(true); });
   $("center").addEventListener("change", (e) => { state.center = e.target.checked; changed(true); });
@@ -1656,9 +1676,10 @@ function readLink() {
   const flag = (k) => (q.get(k) === "1" ? true : q.get(k) === "0" ? false : undefined);
   const base = presetState(["nflake", 4, 2]);
   const set = {
-    rule: ["polygon", "restrict", "circle"].includes(q.get("rule")) ? q.get("rule") : undefined,
+    rule: ["polygon", "restrict", "circle"].includes(q.get("rule")) ? q.get("rule").replace("circle", "polygon") : undefined,
     sides: num("sides", 3, 12, true), mid: flag("mid"), center: flag("center"),
-    jump: num("jump", 1.01, 10), radius: num("radius", 0, 100), hole: [0, 3, 4, 5, 6, 8].includes(num("hole", 0, 8, true)) ? num("hole", 0, 8, true) : undefined,
+    jump: num("jump", 1.01, 10), radius: num("radius", 0, 100), holeAngle: num("holeangle", -180, 180),
+    hole: [-1, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(num("hole", -1, 12, true)) ? num("hole", -1, 12, true) : q.get("rule") === "circle" ? 0 : undefined,
     nsame: num("nsame", 1, 20, true), raw: flag("raw"), turn: num("turn", -360, 360), seed: num("seed", 0, 2 ** 32, true),
   };
   if (q.has("blocked")) {
