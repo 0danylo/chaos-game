@@ -64,7 +64,8 @@ publishes only that page, plus redirects from its old addresses; nothing else in
 - **Drawing:** points, color by vertex, resolution, and brightness scaling (linear by default, log,
   or clipped like `normalize_brightness` in `main.py`). The resolution choices are the picture's
   size on the screen when the page opens, in device pixels, and that times 1/2, 3/4, 3/2 and 2
-  (200 to 3000 px); the screen size is the default. A typed jump keeps every digit; the arrows
+  (200 to 3000 px); the screen size is the default. A typed jump keeps every digit. Its box is
+  wider than the others, always shows its arrows, and widens for up to 10 decimals; the arrows
   step by 0.0001.
 - **Undo:** Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings or of the view,
   Ctrl+Shift+Z or Ctrl+Y redoes it. A drag, a burst of scrolling, a key press or dragging a

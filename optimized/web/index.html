@@ -99,6 +99,11 @@ h2 {
 }
 /* a label, a slider and a number (or a readout or button) on one line */
 .line { display: grid; grid-template-columns: 110px minmax(0, 1fr) 68px; gap: 10px; align-items: center; }
+/* the jump box is wider than the others, widens further for up to 10 decimals, and always
+   shows its arrows (Chrome and Safari show them only on hover otherwise) */
+.line.jump { grid-template-columns: 110px minmax(0, 1fr) auto; }
+#jump { width: max(100px, calc(var(--digits, 4) * 1ch + 36px)); }
+#jump::-webkit-inner-spin-button, #jump::-webkit-outer-spin-button { opacity: 1; }
 .line > label, .line > .label { font-weight: 500; display: flex; align-items: center; gap: 5px; }
 .lab { display: flex; align-items: center; gap: 5px; font-weight: 500; }
 .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
@@ -262,7 +267,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
         <input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides">
         <input type="number" id="sides" min="3" max="12" step="1">
       </div>
-      <div class="line">
+      <div class="line jump">
         <span class="lab"><label for="jump">1/jump</label><button class="info" id="jump-info" type="button" aria-label="About 1/jump">?</button></span>
         <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="1/jump">
         <input type="number" id="jump" min="1.01" max="10" step="0.0001">
@@ -1611,6 +1616,7 @@ function bindTips() {
 function fmtPct(x) { return (x * 100).toFixed(x * 100 < 10 ? 2 : 1) + "%"; }
 // the jump as entered, up to 10 decimals
 const fmtJump = (x) => String(+x.toFixed(10));
+const fitJump = () => $("jump").style.setProperty("--digits", Math.max(4, $("jump").value.length));
 const HOLE_NAMES = { 0: "circle", 3: "triangle", 4: "square", 5: "pentagon", 6: "hexagon", 8: "octagon" };
 
 function summaryText() {
@@ -1652,7 +1658,8 @@ function syncUI() {
   $("sides").value = $("sides-r").value = state.sides;
   $("mid").checked = state.mid;
   $("center").checked = state.center;
-  $("jump").value = state.jump;
+  $("jump").value = fmtJump(state.jump);
+  fitJump();
   $("jump-r").value = state.jump;
   $("jump-info").dataset.tip = `Each step moves 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
   $("radius").value = $("radius-r").value = state.radius;
@@ -1924,6 +1931,7 @@ function init() {
   }
   bindPair("sides-r", "sides", "sides", (v) => parseInt(v, 10), 3, 12);
   bindPair("jump-r", "jump", "jump", parseFloat, 1.01, 10);
+  $("jump").addEventListener("input", fitJump);
   bindPair("radius-r", "radius", "radius", parseFloat, 0, 100);
   $("hole-angle").addEventListener("change", (e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) { state.holeAngle = Math.min(180, Math.max(-180, x)); changed(true); } });
   bindPair("nsame-r", "nsame", "nsame", (v) => parseInt(v, 10), 1, 20);
