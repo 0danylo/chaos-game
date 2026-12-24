@@ -67,6 +67,7 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   (200 to 3000 px); the screen size is the default. A typed jump keeps every digit. Its box is
   wider than the others, always shows its arrows, and widens for up to 10 decimals; the arrows
   step by 0.0001.
+- **Seed:** the random seed, typed in or replaced with a random one by New seed.
 - **Undo:** Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings or of the view,
   Ctrl+Shift+Z or Ctrl+Y redoes it. A drag, a burst of scrolling, a key press or dragging a
   slider is one change. Picking an example and the reset of the view that comes with it are one.
@@ -80,7 +81,7 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   buttons (hover, focus or tap).
 - **Links:** the address follows the settings as they change, so it can be shared or bookmarked,
   and settings can be given in it, as the projects page does when you click its chaos game
-  picture. The random seed is set only here. Keys: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
+  picture. Keys: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
   `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3, 4, 5,
   6, 8 sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
   (degrees clockwise),
