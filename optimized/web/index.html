@@ -65,19 +65,28 @@ body {
 .panel {
   overflow-y: auto;
   padding-block: 18px 12px;
-  padding-right: 6px;
+  /* room for focus outlines; the negative margin keeps the content where it was */
+  padding-inline: 6px;
+  margin-left: -6px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
 }
 
-h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
-/* "Projects / title", as on the other project pages */
-.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 18px; }
-.title .up { color: var(--muted); text-decoration: none; }
+/* Title: a home icon, then the tool's name; the same on every tool */
+.title { display: flex; flex-wrap: wrap; align-items: center; font: 21px/1.45 system-ui, sans-serif; }
+.title h1 { margin: 0; font: inherit; font-weight: 700; letter-spacing: normal; }
+.title .up { display: flex; color: var(--muted); }
 .title .up:hover { color: var(--fg); }
-.title .sep { color: var(--faint); }
+.title .up svg { width: 22px; height: 22px; }
+.title .sep { margin: 0 10px; color: var(--faint); }
+/* The other tools, top right; wraps under the title if the name is too long */
+.tools { display: flex; gap: 2px; margin-left: auto; padding-left: 6px; }
+.tools a { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; opacity: 0.8; }
+.tools a:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.tools svg { width: 17px; height: 17px; }
+@media (pointer: coarse) { .tools a { width: 28px; height: 28px; } .tools svg { width: 20px; height: 20px; } }
 .lede { margin: 4px 0 0; color: var(--muted); }
 
 section { display: flex; flex-direction: column; gap: 7px; }
@@ -227,7 +236,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
 <div class="app">
   <aside class="panel">
     <header>
-      <div class="title"><a class="up" href="https://0danylo.github.io/">Projects</a><span class="sep" aria-hidden="true">/</span><h1>Chaos game explorer</h1></div>
+      <div class="title"><a class="up" href="https://0danylo.github.io/" aria-label="Projects" title="Projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></svg></a><span class="sep" aria-hidden="true">/</span><h1>Chaos game explorer</h1><nav class="tools" aria-label="Other tools"><a href="https://0danylo.github.io/spotify-tools/" aria-label="Spotify tools" title="Spotify tools"><svg viewBox="5 5 22 22" aria-hidden="true"><g fill="#3ecf8e"><rect x="6" y="6" width="13" height="13" rx="1.2"/><rect x="20" y="6" width="6" height="6" rx="1.2"/><rect x="20" y="13" width="6" height="6" rx="1.2"/><rect x="6" y="20" width="6" height="6" rx="1.2"/><rect x="13" y="20" width="6" height="6" rx="1.2"/><rect x="20" y="20" width="6" height="6" rx="1.2"/></g></svg></a><a href="https://0danylo.github.io/charted/" aria-label="Charted" title="Charted"><svg viewBox="3 2.5 26 26" aria-hidden="true"><g fill="#338ced"><polyline points="6,23 12,15 18.5,19 26,8" fill="none" stroke="#338ced" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6" cy="23" r="3"/><circle cx="12" cy="15" r="3"/><circle cx="18.5" cy="19" r="3"/><circle cx="26" cy="8" r="3"/></g></svg></a><a href="https://0danylo.github.io/chaos-game-3d/" aria-label="Chaos game 3D" title="Chaos game 3D"><svg viewBox="4 2.5 24 24" aria-hidden="true"><g fill="#b49cf0"><path d="M16 4.5 4.5 24.5 16 18.5Z"/><path fill-opacity="0.62" d="M16 4.5V18.5L27.5 24.5Z"/><path fill-opacity="0.35" d="M4.5 24.5H27.5L16 18.5Z"/></g></svg></a></nav></div>
       <p class="lede">Pick a vertex at random, move toward it, leave a dot, and repeat.</p>
     </header>
 
