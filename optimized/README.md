@@ -54,34 +54,41 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   `../fractals.py`: pick which steps from the last vertex are blocked, how many same picks in a
   row it takes before the rule applies, and whether blocked picks still count as the last pick
   (how `restricted_fractal_2` works).
-- **Hole:** with either rule, skip any move that would land inside a circle or a regular polygon
+- **Center hole:** with either rule, skip any move that would land inside a circle or a regular polygon
   (3, 4, 5, 6 or 8 sides) in the middle, of a chosen size, with polygons turned by a chosen angle. A
   circle with Any vertex is `avoiding_center_circle`.
-- **Shared settings:** sides, extra vertices (edge midpoints, center), and jump. Carpet and Vicsek
-  are a square with midpoints or a center.
+- **Shared settings:** sides, 1/jump (each move goes 1/jump of the way), and extra points (edge
+  midpoints, center). Carpet and Vicsek are a square with midpoints or a center.
 - **Examples:** the fractals from `main.py` except its pentagon and hexagon flakes (48), as a
   gallery of thumbnails with plain names.
-- **Drawing:** points, color by vertex, screen resolution, brightness scaling (linear by default,
-  log, or clipped like `normalize_brightness` in `main.py`), and random seed. A typed jump keeps
-  every digit; the arrows step by 0.0001.
+- **Drawing:** points, color by vertex, resolution, and brightness scaling (linear by default, log,
+  or clipped like `normalize_brightness` in `main.py`). The resolution choices are the picture's
+  size on the screen when the page opens, in device pixels, and that times 1/2, 3/4, 3/2 and 2
+  (200 to 3000 px); the screen size is the default. A typed jump keeps every digit; the arrows
+  step by 0.0001.
 - **Undo:** Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings or of the view,
   Ctrl+Shift+Z or Ctrl+Y redoes it. A drag, a burst of scrolling, a key press or dragging a
   slider is one change. Picking an example and the reset of the view that comes with it are one.
-- **Zoom:** scroll, pinch, drag, double-click, or the keyboard (+, −, arrows, 0). While the view
+- **Zoom:** scroll, pinch, drag, double-click, or the keyboard (+, −, arrows, 0), up to
+  x1,000,000,000. While the view
   moves, the last picture is stretched; when it stops, the fractal is drawn again with only the
   points that land in view.
 - **Save:** PNG at 2000, 4000 or 6000 px of whatever is in view, with the points scaled up so it
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"
   buttons (hover, focus or tap).
-- **Links:** settings can be given in the address, as the projects page does when you click its
-  chaos game picture: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
+- **Links:** the address follows the settings as they change, so it can be shared or bookmarked,
+  and settings can be given in it, as the projects page does when you click its chaos game
+  picture. The random seed is set only here. Keys: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
   `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3, 4, 5,
   6, 8 sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
   (degrees clockwise),
   `blocked` (signed steps, like `1,-1`), `nsame`, `raw` (0 or 1), `seed`, the view `x`, `y`, `s`
-  (0 to 1 across the picture), and `turn` (degrees clockwise; the whole layout turns about the
-  middle and shrinks to fit). Anything left out or unreadable keeps its usual value.
+  (0 to 1 across the picture), `turn` (degrees clockwise; the whole layout turns about the
+  middle and shrinks to fit), and for drawing `points`, `res` (200 to 3000), `color` (white or
+  vertex), `scale` (linear, log or original), `exposure` (0.25 to 6) and `labels` (0 or 1).
+  Anything left out or unreadable keeps its usual value. The address the page writes has the
+  shape and the seed, and drawing settings only when changed; it leaves out the view.
 
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
@@ -123,7 +130,10 @@ actual point, drops it if one lands in the hole, and keeps it with chance (bound
 n's). Kept points come with exactly the plain game's chances: on 6 views of 4 hole setups at x8,
 per-block differences from plain renders matched sampling noise (chi-square per block 0.94 to
 1.21), while leaving out the check gave 177 to 1758. At x100,000, 2 million points took 1 to 5
-seconds (0.2 to 0.9 without the hole); before, the plain method got almost no points there. A zoomed
+seconds (0.2 to 0.9 without the hole); before, the plain method got almost no points there.
+At x1,000,000,000 the pictures are as detailed as at x1,000,000 and take about as long: 0.2 to
+1.4 seconds without a hole, 1.3 to 1.9 with example 6's circle, 4 to 15 with a hexagon hole and
+Block vertices (from spot to spot more than from depth to depth). A zoomed
 drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
 before zoom was added.
 

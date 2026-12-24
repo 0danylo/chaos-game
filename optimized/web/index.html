@@ -86,11 +86,11 @@ h2 {
   letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 6px;
 }
 /* a label, a slider and a number (or a readout or button) on one line */
-.line { display: grid; grid-template-columns: 92px minmax(0, 1fr) 68px; gap: 10px; align-items: center; }
+.line { display: grid; grid-template-columns: 110px minmax(0, 1fr) 68px; gap: 10px; align-items: center; }
 .line > label, .line > .label { font-weight: 500; display: flex; align-items: center; gap: 5px; }
 .lab { display: flex; align-items: center; gap: 5px; font-weight: 500; }
 .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.checks > .label { font-weight: 500; width: 86px; }
+.checks > .label { font-weight: 500; width: 104px; }
 /* "?" buttons show their text on hover, focus or tap */
 .info {
   display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; flex: none;
@@ -185,8 +185,7 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; he
   font: 12.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .status .warn { color: var(--warn); }
-.foot { font-size: 12px; color: var(--muted); margin: -4px 0 0; }
-.foot a, .lede a { color: var(--accent); }
+.lede a { color: var(--accent); }
 code { font-family: var(--mono); font-size: 12.5px; }
 
 .gallery { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
@@ -229,7 +228,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
   <aside class="panel">
     <header>
       <div class="title"><a class="up" href="https://0danylo.github.io/">Projects</a><span class="sep" aria-hidden="true">/</span><h1>Chaos game explorer</h1></div>
-      <p class="lede">Pick a vertex at random, move part of the way to it, leave a dot, and repeat.</p>
+      <p class="lede">Pick a vertex at random, move toward it, leave a dot, and repeat.</p>
     </header>
 
     <section>
@@ -248,15 +247,15 @@ code { font-family: var(--mono); font-size: 12.5px; }
         <input type="range" id="sides-r" min="3" max="12" step="1" aria-label="Sides">
         <input type="number" id="sides" min="3" max="12" step="1">
       </div>
+      <div class="line">
+        <span class="lab"><label for="jump">1/jump</label><button class="info" id="jump-info" type="button" aria-label="About 1/jump">?</button></span>
+        <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="1/jump">
+        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
+      </div>
       <div class="checks">
-        <span class="label">Add</span>
+        <span class="label">Extra points</span>
         <label class="check"><input type="checkbox" id="mid"> Edge midpoints</label>
         <label class="check"><input type="checkbox" id="center"> Center</label>
-      </div>
-      <div class="line">
-        <span class="lab"><label for="jump">Jump</label><button class="info" id="jump-info" type="button" aria-label="About the jump">?</button></span>
-        <input type="range" id="jump-r" min="1.05" max="4" step="0.005" aria-label="Jump">
-        <input type="number" id="jump" min="1.01" max="10" step="0.0001">
       </div>
     </section>
 
@@ -279,7 +278,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
         <span class="lab"><label class="check"><input type="checkbox" id="raw"> Blocked picks count as the last pick</label><button class="info" type="button" aria-label="About blocked picks" data-tip="When on, a blocked pick still becomes the last pick, so the next pick is judged from it.">?</button></span>
       </div>
       <div class="line">
-        <span class="lab"><label for="hole">Hole</label><button class="info" type="button" aria-label="About the hole" data-tip="A move that would land inside this shape in the middle is skipped, with either rule. The number turns a polygon clockwise, in degrees; at 0 it stands like the outer shapes.">?</button></span>
+        <span class="lab"><label for="hole">Center hole</label><button class="info" type="button" aria-label="About the center hole" data-tip="A move that would land inside this shape in the middle is skipped, with either rule. The number turns a polygon clockwise, in degrees; at 0 it stands like the outer shapes.">?</button></span>
         <select id="hole">
           <option value="-1">None</option>
           <option value="0">Circle</option>
@@ -327,13 +326,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
       <div class="row">
         <div class="field">
           <label for="res">Resolution</label>
-          <select id="res">
-            <option value="600">600 px</option>
-            <option value="800">800 px</option>
-            <option value="1000">1000 px</option>
-            <option value="1500">1500 px</option>
-            <option value="2000">2000 px</option>
-          </select>
+          <select id="res"></select>
         </div>
         <div class="field">
           <span class="lab"><label for="scale">Brightness</label><button class="info" type="button" aria-label="About brightness" data-tip="Linear shows where points pile up. Log shows faint detail. Clipped makes any pixel hit 255 times or more full white.">?</button></span>
@@ -349,11 +342,6 @@ code { font-family: var(--mono); font-size: 12.5px; }
         <input type="range" id="exposure" min="0.25" max="6" step="0.05">
         <span class="readout" id="exposure-out"></span>
       </div>
-      <div class="line">
-        <label for="seed">Seed</label>
-        <input type="number" id="seed" min="0" step="1">
-        <button class="btn" id="reseed" type="button">New</button>
-      </div>
       <label class="check"><input type="checkbox" id="labels"> Show vertex numbers</label>
       <div class="field" id="save-field" hidden>
         <div class="save">
@@ -368,7 +356,6 @@ code { font-family: var(--mono); font-size: 12.5px; }
       </div>
     </section>
 
-    <p class="foot"><a href="https://github.com/0danylo/chaos-game">Source code on GitHub</a></p>
   </aside>
 
   <main class="stage">
@@ -1092,7 +1079,7 @@ function presetState(p) {
 const $ = (id) => document.getElementById(id);
 // The view is the part of the canvas on screen, in canvas units (0 to 1): top-left corner and side length.
 const FULL = { x: 0, y: 0, s: 1 };
-const MIN_S = 1e-6;          // deepest zoom, ×1,000,000
+const MIN_S = 1e-9;          // deepest zoom, ×1,000,000,000
 const LIMIT_MS = 60000;      // a zoomed-in drawing stops after this long even if short of its points
 const EMPTY_MOVES = 1e8;     // or after this many moves if not one point has landed in view
 const START = PRESETS.findIndex((p) => p.join() === "no_neighbors_if_last_n_same,5,2,2");
@@ -1660,11 +1647,11 @@ function syncUI() {
   $("raw").checked = state.raw;
   $("points").value = state.points;
   $("res").value = state.res;
+  writeLink();
   $("color").value = state.color;
   $("scale").value = state.scale;
   $("exposure").value = state.exposure;
   $("exposure-out").textContent = `×${state.exposure.toFixed(2)}`;
-  $("seed").value = state.seed;
   $("labels").checked = state.labels;
   $("hole-params").hidden = state.hole < 0;
   // the angle box only for polygons; otherwise the menu takes its place
@@ -1689,7 +1676,7 @@ function changed(shapeChange) {
 const THUMB = 120;   // thumbnail size in pixels
 // Same points per pixel and exposure as the main view starts with, so a thumbnail is about
 // as bright as the picture it opens.
-const THUMB_POINTS = Math.round(state.points * (THUMB / state.res) ** 2);
+const THUMB_POINTS = Math.round(2000000 * (THUMB / 1000) ** 2);
 
 function buildGallery() {
   const g = $("gallery");
@@ -1724,7 +1711,7 @@ function loadExample(i) {
 function syncGallery() {
   const btns = $("gallery").children;
   for (let i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", String(i === state.example));
-  $("example-name").textContent = state.example == null ? "Your own settings" : exampleName(PRESETS[state.example]);
+  $("example-name").textContent = state.example == null ? "Custom" : exampleName(PRESETS[state.example]);
 }
 
 // Draws the thumbnails one at a time in their own worker, so the main picture is not slowed.
@@ -1933,8 +1920,6 @@ function init() {
   $("points").addEventListener("change", (e) => { state.points = +e.target.value; changed(false); });
   $("res").addEventListener("change", (e) => { state.res = +e.target.value; changed(false); });
   $("color").addEventListener("change", (e) => { state.color = e.target.value; changed(false); });
-  $("seed").addEventListener("change", (e) => { const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) { state.seed = Math.max(0, x); changed(false); } });
-  $("reseed").addEventListener("click", () => { state.seed = Math.floor(Math.random() * 1e6); changed(false); });
   $("labels").addEventListener("change", (e) => { state.labels = e.target.checked; noteChange(); syncUI(); drawOverlay(); });
   $("scale").addEventListener("change", (e) => { state.scale = e.target.value; noteChange(); syncUI(); redisplay(); });
   $("exposure").addEventListener("input", (e) => { state.exposure = +e.target.value; noteChange(); syncUI(); redisplay(); });
@@ -1953,7 +1938,7 @@ function init() {
     resizeTimer = setTimeout(drawOverlay, 150);
   });
 
-  readLink();
+  resOptions(readLink());
   undoLog.last = undoSnap();
   bindUndo();
   bindZoom();
@@ -1968,6 +1953,53 @@ function init() {
 // Settings from the address, as the projects page sends them, for example
 // ?rule=restrict&sides=5&blocked=1,-1&nsame=2&jump=2. Anything missing or unreadable is left
 // as it is. A link that sets anything starts from the plain square, not the first example.
+// Resolution choices are the plot's size on the screen when the page opens, in device pixels
+// (one point of the picture per pixel), and that times 1/2, 3/4, 3/2 and 2. A link's own
+// resolution is added to them.
+const RES_MIN = 200, RES_MAX = 3000;
+let screenRes = 1000;
+function resOptions(linked) {
+  screenRes = Math.min(RES_MAX, Math.max(RES_MIN, plotSize()));
+  const list = new Set([0.5, 0.75, 1, 1.5, 2].map((f) => Math.round(screenRes * f)).filter((w) => w >= RES_MIN && w <= RES_MAX));
+  if (linked) list.add(linked);
+  $("res").replaceChildren(...[...list].sort((a, b) => a - b).map((w) => new Option(`${w} px`, w)));
+  state.res = linked || screenRes;
+}
+
+// The address follows the settings, so it can be shared or kept, and takes a seed that the page
+// does not show. Settings at their usual values are left out, apart from the shape and the seed.
+let linkTimer = 0;
+function writeLink() {
+  clearTimeout(linkTimer);
+  linkTimer = setTimeout(() => {
+    const s = state, q = new URLSearchParams();
+    q.set("sides", s.sides);
+    q.set("jump", s.jump);
+    if (s.mid) q.set("mid", 1);
+    if (s.center) q.set("center", 1);
+    if (s.turn) q.set("turn", s.turn);
+    q.set("rule", s.rule);
+    if (s.rule === "restrict") {
+      q.set("blocked", s.blocked.join(","));
+      if (s.nsame !== 1) q.set("nsame", s.nsame);
+      if (s.raw) q.set("raw", 1);
+    }
+    q.set("hole", s.hole);
+    if (s.hole >= 0) q.set("radius", s.radius);
+    if (s.hole >= 3 && s.holeAngle) q.set("holeangle", s.holeAngle);
+    if (s.points !== 2000000) q.set("points", s.points);
+    if (s.res !== screenRes) q.set("res", s.res);
+    if (s.color !== "white") q.set("color", s.color);
+    if (s.scale !== "linear") q.set("scale", s.scale);
+    if (s.exposure !== 1) q.set("exposure", s.exposure);
+    if (s.labels) q.set("labels", 1);
+    q.set("seed", s.seed);
+    const url = `${location.pathname}?${q.toString().replace(/%2C/g, ",")}${location.hash}`;
+    if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", url);
+  }, 250);
+}
+
+// Returns the resolution the link asks for, if any.
 function readLink() {
   const q = new URLSearchParams(location.search);
   if (![...q.keys()].length) return;
@@ -1990,10 +2022,26 @@ function readLink() {
     if (list.every(Number.isInteger)) set.blocked = list;
   }
   for (const k in set) if (set[k] === undefined) delete set[k];
-  if (!Object.keys(set).length) return;
-  Object.assign(state, base, set, { example: null });
-  const x = num("x", 0, 1), y = num("y", 0, 1), sz = num("s", MIN_S, 1);
-  if (sz !== undefined && sz < 1) state.view = { x: Math.min(x || 0, 1 - sz), y: Math.min(y || 0, 1 - sz), s: sz };
+  const seed = set.seed;
+  delete set.seed;
+  if (seed !== undefined) state.seed = seed;
+  const pick = (k, list) => (list.includes(q.get(k)) ? q.get(k) : undefined);
+  const draw = {
+    points: [250000, 500000, 1e6, 2e6, 5e6, 1e7, 2e7, 5e7].includes(num("points", 0, 1e8, true)) ? num("points", 0, 1e8, true) : undefined,
+    color: pick("color", ["white", "vertex"]), scale: pick("scale", ["linear", "log", "original"]),
+    exposure: num("exposure", 0.25, 6), labels: flag("labels"),
+  };
+  for (const k in draw) if (draw[k] !== undefined) state[k] = draw[k];
+  if (Object.keys(set).length) {
+    Object.assign(state, base, set, { example: null });
+    // the name of an example whose settings these are
+    const keys = Object.keys(base), same = (a, b) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+    const i = PRESETS.findIndex((p) => same(presetState(p), state));
+    if (i >= 0) state.example = i;
+    const x = num("x", 0, 1), y = num("y", 0, 1), sz = num("s", MIN_S, 1);
+    if (sz !== undefined && sz < 1) state.view = { x: Math.min(x || 0, 1 - sz), y: Math.min(y || 0, 1 - sz), s: sz };
+  }
+  return num("res", RES_MIN, RES_MAX, true);
 }
 
 init();
