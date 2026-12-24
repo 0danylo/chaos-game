@@ -550,11 +550,64 @@ function buildLists(B, m) {
   const S = restrict ? (avoid ? n : V * n) : 1;   // chain states: last vertex used and how many times in a row
   const budget = Math.min(200000, Math.floor(2e6 / S));
   const size = Math.max(hx1 - hx0, hy1 - hy0);
+  // When blocked picks count (history of 1), a blocked pick still becomes the last pick,
+  // so the walk can hop through blocked vertices before it moves. Q[u * V + j] is the
+  // chance that the next move is toward j when the last pick was u.
+  let Q = null;
+  if (raw) {
+    const T = (u, j) => (forb[(j - u + V) % V] ? 1 / V : 0);
+    Q = new Float64Array(V * V);
+    let R = new Float64Array(V * V);
+    for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) R[u * V + j] = T(u, j) ? 0 : 1 / V;
+    for (let it = 0; it < 5000; it++) {
+      let big = 0;
+      for (let i = 0; i < V * V; i++) { Q[i] += R[i]; big = Math.max(big, R[i]); }
+      if (big < 1e-17) break;
+      const R2 = new Float64Array(V * V);
+      for (let u = 0; u < V; u++) for (let v = 0; v < V; v++) {
+        const tv = T(u, v);
+        if (tv) for (let j = 0; j < V; j++) R2[u * V + j] += tv * R[v * V + j];
+      }
+      R = R2;
+    }
+  }
   // Breadth first from the outermost move (the last pick) inward, until each copy is an
   // eighth of the view or there would be too many lists.
   let ox = new Float64Array(1), oy = new Float64Array(1);
   const parents = [], picks = [];
   let rm = 1, L = 0;
+  // Whether pick j can come just before the moves of list i (of the L found so far). Lists
+  // the rule never allows are left out, so the lists that can happen go deeper.
+  const HOLE_DEPTH = 6;
+  const allowed = (i, j) => {
+    if (restrict && !raw && L >= n) {
+      // j and the n - 1 moves after it the same, then a blocked one
+      let node = i, lev = L - 1, same = true;
+      for (let t = 0; t < n - 1; t++) {
+        if (picks[lev][node] !== j) { same = false; break; }
+        node = parents[lev][node]; lev--;
+      }
+      if (same) {
+        let off = picks[lev][node] - j;
+        if (off < 0) off += V;
+        if (forb[off]) return false;
+      }
+    }
+    if (Q && L >= 1 && Q[j * V + picks[L - 1][i]] === 0) return false;
+    if (avoid) {
+      // j, or one of the next few moves, surely lands in the hole
+      let x = r * acx + f * verts[2 * j], y = r * acy + f * verts[2 * j + 1], rad = r * arad;
+      if (vsHole(x, y, rad) === 1) return false;
+      let node = i, lev = L - 1;
+      for (let d = 0; d < HOLE_DEPTH && lev >= 0; d++) {
+        const k = picks[lev][node];
+        x = r * x + f * verts[2 * k]; y = r * y + f * verts[2 * k + 1]; rad *= r;
+        if (vsHole(x, y, rad) === 1) return false;
+        node = parents[lev][node]; lev--;
+      }
+    }
+    return true;
+  };
   while (rm * size > vs / 8 && L < 64) {
     const nx = [], ny = [], par = [], pk = [];
     const rn = rm * r, t = rm * (1 - r);
@@ -564,6 +617,7 @@ function buildLists(B, m) {
         if (rn * hx1 + cx < vx0 || rn * hx0 + cx > vx1 || rn * hy1 + cy < vy0 || rn * hy0 + cy > vy1) continue;
         // a copy wholly inside the hole: the last move would land in it
         if (avoid && vsHole(rn * acx + cx, rn * acy + cy, rn * arad) === 1) continue;
+        if (!allowed(i, j)) continue;
         nx.push(cx); ny.push(cy); par.push(i); pk.push(j);
       }
     }
@@ -588,27 +642,6 @@ function buildLists(B, m) {
     let nForb = 0;
     for (let d = 0; d < V; d++) nForb += forb[d];
     const pSame = 1 / (V - nForb), pFree = 1 / V;
-    // When blocked picks count (history of 1), a blocked pick still becomes the last pick,
-    // so the walk can hop through blocked vertices before it moves. Q[u * V + j] is the
-    // chance that the next move is toward j when the last pick was u.
-    let Q = null;
-    if (raw) {
-      const T = (u, j) => (forb[(j - u + V) % V] ? 1 / V : 0);
-      Q = new Float64Array(V * V);
-      let R = new Float64Array(V * V);
-      for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) R[u * V + j] = T(u, j) ? 0 : 1 / V;
-      for (let it = 0; it < 5000; it++) {
-        let big = 0;
-        for (let i = 0; i < V * V; i++) { Q[i] += R[i]; big = Math.max(big, R[i]); }
-        if (big < 1e-17) break;
-        const R2 = new Float64Array(V * V);
-        for (let u = 0; u < V; u++) for (let v = 0; v < V; v++) {
-          const tv = T(u, v);
-          if (tv) for (let j = 0; j < V; j++) R2[u * V + j] += tv * R[v * V + j];
-        }
-        R = R2;
-      }
-    }
     // probability of each list from each state
     const P = new Float64Array(S * nL), Z = new Float64Array(S);
     for (let u = 0; u < V; u++) {
@@ -1278,14 +1311,14 @@ function show(m) {
   if (m.stuck) {
     $("status-l").innerHTML = m.drawn === 0
       ? '<span class="warn">Every pick is blocked. Unblock a step or change the rule.</span>'
-      : `<span class="warn">Stopped at ${m.drawn.toLocaleString()} points: almost every pick is blocked.</span>`;
+      : `<span class="warn">Stopped at ${m.drawn.toLocaleString("en-US")} points: almost every pick is blocked.</span>`;
   } else if (m.capped) {
     $("status-l").innerHTML = m.drawn === 0
       ? '<span class="warn">No points land in this view. Zoom out or move.</span>'
-      : `<span class="warn">Stopped after ${LIMIT_MS / 1000} s with ${m.drawn.toLocaleString()} points in view.</span>`;
+      : `<span class="warn">Stopped after ${LIMIT_MS / 1000} s with ${m.drawn.toLocaleString("en-US")} points in view.</span>`;
   } else {
     $("status-l").textContent = m.done
-      ? `${m.drawn.toLocaleString()} points${zoomed ? " in view" : ""}`
+      ? `${m.drawn.toLocaleString("en-US")} points${zoomed ? " in view" : ""}`
       : `Drawing… ${Math.round(m.drawn / m.target * 100)}%`;
   }
   lastMs = m.ms;
@@ -1385,7 +1418,7 @@ const pointers = new Map();
 
 function zoomLabel(s) {
   const z = 1 / s;
-  return "×" + (z < 10 ? +z.toFixed(1) : Math.round(z).toLocaleString());
+  return "×" + (z < 10 ? +z.toFixed(1) : Math.round(z).toLocaleString("en-US"));
 }
 
 function syncZoom() {
@@ -1814,7 +1847,7 @@ function save() {
         if (saving !== w) return;
         if (!blob) { fail(); return; }
         download(blob, name);
-        endSave(m.capped || m.stuck ? `Saved, but it stopped early with ${m.drawn.toLocaleString()} points.` : "");
+        endSave(m.capped || m.stuck ? `Saved, but it stopped early with ${m.drawn.toLocaleString("en-US")} points.` : "");
       }, "image/png");
     } catch { fail(); }
   };
