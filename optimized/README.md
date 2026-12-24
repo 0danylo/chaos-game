@@ -109,11 +109,18 @@ every move is "go 1/jump of the way to vertex j", so the point after the next L 
 and each step of the chain plots one of them, picked with the probability the rule gives it from
 the chain's current state (the last vertex used and how many times in a row). That draws the same
 picture as the plain method, and nearly every point lands in view at any depth: 2 million points
-at x100,000 took 0.5 to 1.6 seconds in my tests. Shapes whose copies overlap a lot (large jumps,
-like example 39, counting from 0) keep too many lists deep in, so the page stops refining them,
-the copies stay bigger than the view and fewer points land in it. Timing the examples at x30,
-x1000 and x30,000, most views took about a second for 2 million points; examples 14, 20, 22,
-38, 39, 42 and 45 took from 4 seconds to several minutes at the deepest of those.
+at x100,000 took 0.5 to 1.6 seconds in my tests. Lists the rule never allows (a move to a
+blocked vertex, or a move that surely lands in the hole) are left out as they are found, so the
+lists that can happen go deeper. Shapes whose copies still overlap a lot (large jumps, like
+example 20, counting from 0) keep too many lists deep in, so the page stops refining them, the
+copies stay bigger than the view and fewer points land in it. Timing 2 million points on the 21
+examples that were slow somewhere from x100,000 to x1,000,000,000: 11 of them (18, 23, 30, 38,
+39, 41, 42, 44, 45, 46 and 47) went from over 10 seconds to 0.4 to 3.8 seconds at every depth
+(18 takes 6.6 at the deepest). Examples 20 and 22 still take over 10 seconds from x100,000; 7, 14
+and 19 from x10,000,000; 24 from x100,000,000; and 16 takes 9 seconds at x1,000,000,000.
+Leaving those lists out does not change the picture: on 10 views, per-block differences between
+drawings with and without it matched sampling noise (chi-square per block 0.91 to 1.03, against
+0.97 to 1.16 between two drawings without it).
 
 Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
 against 0.04 to 0.57 for a region shifted by 2%). "Blocked picks still count" with more than 1
