@@ -1423,7 +1423,7 @@ function drawPreview() {
 
 function scheduleRegen(delay) {
   clearTimeout(regenTimer);
-  regenTimer = setTimeout(() => { if (!pointers.size) render(); }, delay);
+  regenTimer = setTimeout(() => { if (!pointers.size) { noteView(); render(); } }, delay);
 }
 
 const clampS = (s) => Math.min(1, Math.max(MIN_S, s));
@@ -1451,6 +1451,7 @@ function zoomAt(fx, fy, z) {
 
 function resetView() {
   setView(FULL);
+  noteView();
   if (regenPending) render();
 }
 
@@ -1823,41 +1824,55 @@ function bindPair(rangeId, numId, key, parse, lo, hi) {
 }
 
 // ---------- undo ----------
-// Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings, Ctrl+Shift+Z or Ctrl+Y redoes
-// it. Changes to the same setting less than a second apart, like dragging a slider, count as
-// one. Zooming is not a setting, but an example's own reset of the view is undone with it.
+// Ctrl+Z (Cmd+Z on a Mac) undoes the last change of settings or of the view, Ctrl+Shift+Z or
+// Ctrl+Y redoes it. A drag, a burst of scrolling or a key press is one view change; changes to
+// the same setting less than a second apart, like dragging a slider, count as one.
 const undoLog = { past: [], future: [], last: null, at: 0, sig: "" };
-function settingsNow() {
+function undoSnap() {
   const { view, ...rest } = state;
-  return JSON.parse(JSON.stringify(rest));
+  return { s: JSON.parse(JSON.stringify(rest)), view: { ...view } };
 }
 const changedKeys = (a, b) => Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 const sameView = (a, b) => a.x === b.x && a.y === b.y && a.s === b.s;
 
-// Call after changing settings; viewBefore is the view from before the change.
-function noteChange(viewBefore = state.view) {
-  const H = undoLog, now = settingsNow();
-  if (!H.last) { H.last = now; return; }
-  const keys = changedKeys(H.last, now);
-  if (!keys.length) return;
-  const moved = !sameView(viewBefore, state.view), t = performance.now();
-  const sig = keys.filter((k) => k !== "example").sort().join(), top = H.past[H.past.length - 1];
-  if (top && !moved && !top.viewBefore && sig && sig === H.sig && t - H.at < 1000) {
-    top.after = now;
-    if (!changedKeys(top.before, now).length) H.past.pop();
+function pushStep(after, sig, merge) {
+  const H = undoLog, t = performance.now(), top = H.past[H.past.length - 1];
+  if (top && sig && sig === H.sig && t - H.at < merge) {
+    top.after = after;
+    if (!changedKeys(top.before.s, after.s).length && sameView(top.before.view, after.view)) H.past.pop();
   } else {
-    H.past.push({ before: H.last, after: now, viewBefore: moved ? { ...viewBefore } : null, viewAfter: moved ? { ...state.view } : null });
+    H.past.push({ before: H.last, after });
     if (H.past.length > 300) H.past.shift();
   }
   H.future.length = 0;
-  H.last = now; H.at = t; H.sig = sig;
+  H.last = after; H.at = t; H.sig = sig;
 }
 
-function restoreSettings(set, view) {
-  const keys = changedKeys(settingsNow(), set);
-  Object.assign(state, JSON.parse(JSON.stringify(set)));
-  if (view) state.view = { ...view };
-  undoLog.last = settingsNow();
+// Called once the view has been still for a moment (and before undo or a change of settings).
+function noteView(view = state.view) {
+  const H = undoLog;
+  if (!H.last || sameView(H.last.view, view)) return;
+  pushStep({ s: H.last.s, view: { ...view } }, "view", 600);
+}
+
+// Call after changing settings; viewBefore is the view from before the change.
+function noteChange(viewBefore = state.view) {
+  const H = undoLog;
+  if (!H.last) { H.last = undoSnap(); return; }
+  noteView(viewBefore);
+  const now = undoSnap(), keys = changedKeys(H.last.s, now.s);
+  if (!keys.length && sameView(H.last.view, now.view)) return;
+  // an example's own reset of the view is one step with it
+  const moved = !sameView(H.last.view, now.view);
+  pushStep(now, moved ? "" : keys.filter((k) => k !== "example").sort().join(), 1000);
+}
+
+function restore(target, step) {
+  const keys = changedKeys(undoSnap().s, target.s);
+  const view = !sameView(step.before.view, step.after.view);
+  Object.assign(state, JSON.parse(JSON.stringify(target.s)));
+  if (view) state.view = { ...target.view };
+  undoLog.last = undoSnap();
   undoLog.at = 0;
   syncUI();
   syncZoom();
@@ -1870,17 +1885,19 @@ function restoreSettings(set, view) {
 }
 
 function undo() {
+  noteView();
   const e = undoLog.past.pop();
   if (!e) return;
   undoLog.future.push(e);
-  restoreSettings(e.before, e.viewBefore);
+  restore(e.before, e);
 }
 
 function redo() {
+  noteView();
   const e = undoLog.future.pop();
   if (!e) return;
   undoLog.past.push(e);
-  restoreSettings(e.after, e.viewAfter);
+  restore(e.after, e);
 }
 
 function bindUndo() {
@@ -1937,7 +1954,7 @@ function init() {
   });
 
   readLink();
-  undoLog.last = settingsNow();
+  undoLog.last = undoSnap();
   bindUndo();
   bindZoom();
   bindTips();
