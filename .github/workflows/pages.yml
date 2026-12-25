@@ -1,4 +1,4 @@
-# Publishes only the explorer (optimized/web/index.html and its icons) at https://0danylo.github.io/chaos-game/,
+# Publishes only the explorer (optimized/web/index.html and icons/) at https://0danylo.github.io/chaos-game/,
 # plus redirects from the addresses it and the 3D page had before. Nothing else in the repo is served.
 name: Publish the explorer
 on:
@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p _site/optimized/web/3d
           cp optimized/web/index.html _site/index.html
-          cp -r optimized/web/icons _site/icons
+          cp -r icons _site/icons
           # a page that sends visitors on to $2, keeping any settings in the address
           redirect() {
             printf '<!DOCTYPE html>\n<meta charset="utf-8">\n<title>Moved</title>\n<script>location.replace("%s" + location.search + location.hash)</script>\n<meta http-equiv="refresh" content="0; url=%s">\n<p>Moved to <a href="%s">%s</a>.</p>\n' "$2" "$2" "$2" "$2" > "$1"
