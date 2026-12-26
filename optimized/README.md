@@ -80,7 +80,7 @@ publishes only that page, plus redirects from its old addresses; nothing else in
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"
   buttons (hover, focus or tap).
 - **Links:** the address follows the settings as they change, so it can be shared or bookmarked,
-  and settings can be given in it, as the projects page does when you click its chaos game
+  and settings can be given in it, as the TOOLS page does when you click its chaos game
   picture. Keys: `rule` (polygon, restrict or circle), `sides`, `mid`, `center` (0 or 1),
   `jump`, `radius` (percent of the shape's size), `hole` (-1 for none, 0 for a circle, or 3, 4, 5,
   6, 8 sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
