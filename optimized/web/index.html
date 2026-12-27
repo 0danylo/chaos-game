@@ -6,7 +6,7 @@
 <title>Chaos Game Explorer</title>
 <meta name="description" content="Draw fractals with the chaos game: pick a vertex at random, move part of the way toward it, leave a dot, repeat. Try examples, change the rules, and zoom in.">
 <!-- What a shared link shows (chat apps, social sites). icons/preview.png is this tool's
-     hover effect on the projects page, once settled, at 960 x 504 drawn at 1.25x. The image
+     hover effect on the home page, once settled, at 960 x 504 drawn at 1.25x. The image
      address has to be absolute. -->
 <link rel="canonical" href="https://0danylo.github.io/chaos-game/">
 <meta property="og:type" content="website">
@@ -1203,7 +1203,7 @@ function vertices(s, W) {
     const cy = v.reduce((t, p) => t + p[1], 0) / v.length;
     v.push([cx, cy]);
   }
-  // A link from the projects page can turn the whole layout about the middle (clockwise, in
+  // A link from the home page can turn the whole layout about the middle (clockwise, in
   // degrees), shrunk so the turned square still fits. The avoided center turns with it.
   if (s.turn) {
     const t = s.turn * Math.PI / 180, c = W / 2, k = 1 / (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
@@ -2042,7 +2042,7 @@ function init() {
   renderThumbs();
 }
 
-// Settings from the address, as the projects page sends them, for example
+// Settings from the address, as the home page sends them, for example
 // ?rule=restrict&sides=5&blocked=1,-1&nsame=2&jump=2. Anything missing or unreadable is left
 // as it is. A link that sets anything starts from the plain square, not the first example.
 // Resolution choices are the plot's size on the screen when the page opens, in device pixels
