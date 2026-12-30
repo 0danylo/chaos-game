@@ -95,6 +95,11 @@ publishes only that page, plus redirects from its old addresses; nothing else in
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.
 
+A change draws again only what it has to. More points are added to the ones there, fewer are a
+random pick of them, and colors, brightness and vertex numbers only repaint. While a new drawing
+of the same fractal starts, the picture before it stays until the new one is done or 0.4 seconds
+have passed.
+
 Another thread resizes each frame to the screen's own pixels, averaging light rather than pixel
 values. Left to the browser, a grainy picture shown at 90% or 110% of its size gets a faint grid
 about every 10 pixels (dots on some rows and columns stay sharp, the rest are split over two
@@ -103,48 +108,41 @@ pixels and look dimmer), and the whole picture looks darker than it is.
 ### How zooming stays fast
 
 Zoomed in, almost every point of the plain chaos game lands outside the view: at x1000 on the
-Sierpinski triangle, 20 seconds gave fewer than 7,000 points. For Any vertex and Block vertices,
-every move is "go 1/jump of the way to vertex j", so the point after the next L moves is
-`r^L * q + c_w`, where `q` is the point now, `r = 1 - 1/jump`, and `c_w` depends only on the list
-`w` of those L picks. The page keeps the lists whose copy of the whole shape touches the view,
-and each step of the chain plots one of them, picked with the probability the rule gives it from
-the chain's current state (the last vertex used and how many times in a row). That draws the same
-picture as the plain method, and nearly every point lands in view at any depth: 2 million points
-at x100,000 took 0.5 to 1.6 seconds in my tests. Lists the rule never allows (a move to a
-blocked vertex, or a move that surely lands in the hole) are left out as they are found, so the
-lists that can happen go deeper. Shapes whose copies still overlap a lot (large jumps, like
-example 20, counting from 0) keep too many lists deep in, so the page stops refining them, the
-copies stay bigger than the view and fewer points land in it. Timing 2 million points on the 21
-examples that were slow somewhere from x100,000 to x1,000,000,000: 11 of them (18, 23, 30, 38,
-39, 41, 42, 44, 45, 46 and 47) went from over 10 seconds to 0.4 to 3.8 seconds at every depth
-(18 takes 6.6 at the deepest). Examples 20 and 22 still take over 10 seconds from x100,000; 7, 14
-and 19 from x10,000,000; 24 from x100,000,000; and 16 takes 9 seconds at x1,000,000,000.
-Leaving those lists out does not change the picture: on 10 views, per-block differences between
-drawings with and without it matched sampling noise (chi-square per block 0.91 to 1.03, against
-0.97 to 1.16 between two drawings without it).
+Sierpinski triangle, 20 seconds gave fewer than 7,000 points. Every move is
+"go 1/jump of the way to vertex j", so a point lands in the view after its next few moves only if
+it is in the right place now: undoing those moves one at a time turns the view into a bigger
+square, and the point has to be in that square. The page finds the lists of moves whose square
+meets the shape. Each step of the game then plots a point for the lists whose square the point is
+in, each with the chance that the rule makes those moves next, times one constant. That draws the
+same picture as the plain game, with a point or two for nearly every move at any depth.
 
-Checked against dense plain renders of the same region on 15 examples (correlation 0.99 or more,
-against 0.04 to 0.57 for a region shifted by 2%). "Blocked picks still count" with more than 1
-same pick in a row, or together with a hole, does not fit this form and uses the plain method.
+- **Looking them up:** the lists are kept by the cell of a 96 by 96 grid the point is in and the
+  rule's state (the last vertex used and how many times in a row), in tables made the first time
+  the point is there.
+- **Holes:** a pick that would land in the hole is skipped and picked again, so from a point x the
+  next move goes to each of the n(x) vertices it can reach with chance 1/n(x). Where a cell and a
+  square are clearly in or out of reach of the hole, that chance is exact. Elsewhere the table
+  holds an upper bound, and the actual chance is worked out for the actual point.
+- **Many copies:** where copies of the shape overlap a lot, the lists grow without end. Past 8,000
+  a fair weighted sample of them is kept, each counting for as many as it stands for.
+- **Even spacing:** a short trial run sets how much chance makes one point, so that a list hardly
+  ever gets two points from one move, and the picks are spaced evenly from move to move. Without
+  that, points landed close together too often, which made some views up to 19% darker.
 
-With a hole, a pick whose move would land in it is skipped and picked again, so the chance of
-each move depends on where the point is: from a point x it goes to each of the n(x) vertices it
-can reach with chance 1/n(x). The tables are then keyed by the chain's last 3 moves (2 with more
-than 16 vertices), which put the point in a small copy of the shape. For each list, the point
-before each of its later moves lies in a known circle, so most moves can be judged from the list
-alone: each vertex's move lands surely outside the hole, surely inside, or maybe either. Sure
-moves give their exact chance in the list's weight. For moves with a "maybe", the weight uses a
-lower bound for n, and each time the list is picked, the page follows those moves from the
-actual point, drops it if one lands in the hole, and keeps it with chance (bounds) / (actual
-n's). Kept points come with exactly the plain game's chances: on 6 views of 4 hole setups at x8,
-per-block differences from plain renders matched sampling noise (chi-square per block 0.94 to
-1.21), while leaving out the check gave 177 to 1758. At x100,000, 2 million points took 1 to 5
-seconds (0.2 to 0.9 without the hole); before, the plain method got almost no points there.
-At x1,000,000,000 the pictures are as detailed as at x1,000,000 and take about as long: 0.2 to
-1.4 seconds without a hole, 1.3 to 1.9 with example 6's circle, 4 to 15 with a hexagon hole and
-Block vertices (from spot to spot more than from depth to depth). A zoomed
-drawing stops after 60 seconds if it has not reached its points by then. At full zoom out the page draws exactly the same pixels as
-before zoom was added.
+The page uses the plain game when over 30% of its points land in view anyway, and for "Blocked
+picks still count" when vertices times "in a row" is over 60.
+
+Times for 2 million points at 8 zooms from x2 to x1,000,000,000, against the method before this
+one (stopped at 6 seconds): the 48 examples took 0.16 seconds in the middle and 1.9 at most
+(before, 0.29 and over 6), and 40 random settings, half with holes, 0.31 and 4.1 (before, 1.8 and
+over 6). Checked against the plain game on 19 settings at x5 and x20: per-block differences
+matched sampling noise (chi-square per block 0.93 to 1.11, against 0.90 to 1.10 between two plain
+drawings). On a hexagon with a hexagon hole at x40, 80 million points against 12 million plain ones
+gave 1.01 per 8 pixel block; the method before gave 4.3, with patches about a quarter too dark. Average brightness on 8 zoomed views was within 3% of the method before, about
+the spread between seeds.
+
+A zoomed drawing stops after 60 seconds if it has not reached its points by then. At full zoom out
+the page draws exactly the same pixels as before zoom was added.
 
 ### 3D
 

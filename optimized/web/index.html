@@ -484,79 +484,100 @@ function holeEdges(hole, r, turn) {
 
 function setup(m) {
   const W = m.W, px = W * W;
-  const color = m.color === "vertex";
-  if (!buf || buf.W !== W) buf = { W, count: new Uint32Array(px) };
+  if (!buf || buf.W !== W) { buf = null; buf = { W, count: new Uint32Array(px), tint: null }; }
   else buf.count.fill(0);
-  if (color) {
-    if (!buf.cr) { buf.cr = new Float32Array(px); buf.cg = new Float32Array(px); buf.cb = new Float32Array(px); }
-    else { buf.cr.fill(0); buf.cg.fill(0); buf.cb.fill(0); }
-  } else { buf.cr = buf.cg = buf.cb = null; }
+  // colors are added up even when drawing in white, so switching to them draws nothing again
+  if (!m.quiet || m.color === "vertex") {
+    if (buf.tint) buf.tint.fill(0);
+    else try { buf.tint = new Float32Array(3 * px); } catch (err) { if (m.color === "vertex") throw err; }
+  } else buf.tint = null;
   const V = m.verts.length / 2;
   const forb = new Uint8Array(V);
   for (const d of m.blocked) forb[d] = 1;
   const n = Math.max(1, m.nsame | 0);
   Object.assign(buf, {
-    id: m.id, running: true, drawn: 0, moves: 0, tries: 0, start: performance.now(), ms: 0, stuck: false, capped: false,
+    id: m.id, key: m.key, color: m.color === "vertex", running: true, drawn: 0, moves: 0, tries: 0, ms: 0, stuck: false, capped: false, thin: null,
     limitMs: m.limitMs, emptyMoves: m.emptyMoves, quiet: !!m.quiet,
     // the view, as the top-left corner and a scale from canvas units to output pixels
     x0: m.view.x * W, y0: m.view.y * W, scale: 1 / m.view.s,
     target: m.points, verts: m.verts, V, jump: m.jump, forb, n,
     rule: m.rule === "restrict" ? 2 : 0, avoid: m.hole >= 0 && m.r > 0,
-    raw: !!m.raw, hist: new Int32Array(n), rawHist: new Int32Array(n),
+    raw: m.rule === "restrict" && !!m.raw,
     cx: W / 2, cy: W / 2, r2: m.r * m.r, edges: holeEdges(m.hole, m.r, m.turn),
     colR: m.colors[0], colG: m.colors[1], colB: m.colors[2],
     px: m.verts[0], py: m.verts[1], rng: seedRng(m.seed), burn: 64,
     allBlocked: m.rule === "restrict" && forb.every(x => x === 1),
     allowAfter: Int32Array.from({ length: V }, (_, u) => { let a = 0; for (let j = 0; j < V; j++) if (!forb[(j - u + V) % V]) a |= 1 << j; return a; }),
-    u: 0, run: n,   // the history starts as n zeros
-    pre: 0,         // with a hole: the last few moves, for holeLists
+    u: 0, run: n,   // last vertex used and how many times in a row, up to n; starts as n zeros
+    turn: m.seed * 0.7548776662466927 % 1,
   });
+  const t = performance.now();
   buf.lists = buf.allBlocked ? null : buildLists(buf, m);
+  buf.ms = performance.now() - t;
 }
 
-// Zoomed in, most points of the plain chaos game land outside the view. Polygon and Block
-// vertices only ever move toward a vertex, so the point after the next L moves is
-// r^L * q + c_w, where q is the point now and w is the list of those L picks. buildLists
-// keeps the lists whose copy of the whole shape touches the view. Each step of the chain
-// then plots one of them, chosen with the probability the rule gives it from the chain's
-// current state. That gives the same picture as the plain method, but nearly every point
-// lands in view however far in it zooms.
+// Zoomed in, most points of the plain chaos game land outside the view. A point lands in view
+// after its next few moves if it is now in the right place: undoing the moves w1, w2, ... wL
+// one at a time turns the view into a bigger square (each undone move grows it by 1 / r),
+// and the point has to be in that square now. buildLists finds the move lists whose square
+// meets the shape. Each step of the game then plots a point for the lists whose square the
+// point is in, each with the chance that the rule makes those moves next, times one constant.
+// That gives the same picture as the plain method, but with a point or two for nearly every
+// move however far in it zooms.
+//
+// The lists are looked up by the cell of a grid the point is in and the rule's state (last
+// vertex used and its run), since the chances depend on both. A cell's table is made the
+// first time the point is in it.
 //
 // With a hole, a pick that would land in it is skipped and picked again, so from a point x
-// the next move goes to each of the n(x) vertices it can reach with chance 1/n(x), which
-// depends on where x is. For each list, the point before each of its moves lies in a known
-// circle (a copy of the shape's bounding circle), so most moves can be judged from the list
-// alone: whether each vertex's move lands surely outside the hole, surely inside, or maybe
-// either. Moves judged surely give their exact chance in the list's weight. A list whose
-// moves have a "maybe" (mostly the first two or three, while the copies are still big) uses
-// a lower bound for n there, and each time it is picked, the page follows those moves from
-// the actual point, drops it if one lands in the hole, and keeps it with chance
-// (bounds) / (actual n's). Kept points then come with exactly the plain game's chances.
+// the next move goes to each of the n(x) vertices it can reach with chance 1 / n(x). Over a
+// small cell or square, n(x) is nearly always the same everywhere. Where it is not, the
+// table has an upper bound, and the page works out the actual chance for the actual point
+// and keeps it with chance actual / bound.
 //
-// Returns null where this does not apply (no zoom, blocked picks counted with a history
-// longer than 1 or with a hole) or does not help, and { empty: true } when nothing can land
-// in view.
-function buildLists(B, m) {
-  const { verts, V, W, n, forb, avoid } = B;
-  const raw = m.rule === "restrict" && m.raw;
-  if (m.view.s >= 1 || (raw && (n > 1 || avoid))) return null;
-  const r = 1 - 1 / m.jump, f = 1 / m.jump;
+// Where copies of the shape overlap a lot, the lists grow without end. Past MAX_LISTS a fair
+// sample of them is kept, each counting for as many as it stands for, chosen so that lists
+// likely to matter are likely to stay.
+//
+// Returns null where this does not help (no zoom, or most points land in view anyway), and
+// { empty: true } when nothing can land in view.
+const MAX_LISTS = 8000, GRID = 96, MASS = 64, AT_ONCE = 80;
+function buildLists(B, m, long = false) {
+  const { verts, V, W, n, forb, avoid, raw } = B;
+  if (m.view.s >= 1) return null;
+  const restrict = B.rule === 2, hn = restrict ? n : 1, S = restrict ? V * n : 1;
+  if (raw && S > 60) return null;
+  const f = 1 / m.jump, r = 1 - f, full = 2 ** V - 1, allow = B.allowAfter;
+  const vx = new Float64Array(V), vy = new Float64Array(V);
   let hx0 = Infinity, hx1 = -Infinity, hy0 = Infinity, hy1 = -Infinity;
   for (let j = 0; j < V; j++) {
-    const x = verts[2 * j], y = verts[2 * j + 1];
+    const x = vx[j] = verts[2 * j], y = vy[j] = verts[2 * j + 1];
     hx0 = Math.min(hx0, x); hx1 = Math.max(hx1, x); hy0 = Math.min(hy0, y); hy1 = Math.max(hy1, y);
   }
-  // the shape's bounding circle, a little bigger for rounding
-  const acx = (hx0 + hx1) / 2, acy = (hy0 + hy1) / 2;
-  let arad = 0;
-  for (let j = 0; j < V; j++) arad = Math.max(arad, Math.hypot(verts[2 * j] - acx, verts[2 * j + 1] - acy));
-  arad = arad * (1 + 1e-9) + 1e-9 * W;
+  const size = Math.max(hx1 - hx0, hy1 - hy0) * (1 + 1e-9);
+  // the shape's outline, as outward normals, distances, and |nx| + |ny| for squares
+  const out = [];
+  for (let a = 0; a < V; a++) for (let b = 0; b < V; b++) {
+    const dx = vx[b] - vx[a], dy = vy[b] - vy[a], l = Math.hypot(dx, dy);
+    if (l < 1e-9 * size) continue;
+    const nx = dy / l, ny = -dx / l, d = nx * vx[a] + ny * vy[a] + 1e-9 * size;
+    let ok = !out.some((e) => Math.abs(e[0] - nx) + Math.abs(e[1] - ny) < 1e-9);
+    for (let k = 0; ok && k < V; k++) if (nx * vx[k] + ny * vy[k] > d) ok = false;
+    if (ok) out.push([nx, ny, d, Math.abs(nx) + Math.abs(ny)]);
+  }
+  const nO = out.length, outline = Float64Array.from(out.flat());
+  const meets = (x, y, h) => {
+    if (x + h < hx0 || x - h > hx1 || y + h < hy0 || y - h > hy1) return false;
+    for (let k = 0; k < 4 * nO; k += 4) if (outline[k] * x + outline[k + 1] * y - outline[k + 2] > outline[k + 3] * h) return false;
+    return true;
+  };
+
   // A circle against the hole: 0 surely outside, 1 surely inside, 2 maybe either.
   const hr = Math.sqrt(B.r2), en = B.edges && B.edges.n, ed = B.edges && B.edges.d;
   const vsHole = (x, y, rad) => {
-    const dx = x - B.cx, dy = y - B.cy, dist = Math.hypot(dx, dy);
-    if (dist - rad >= hr) return 0;
-    if (!en) return dist + rad < hr ? 1 : 2;
+    const dx = x - B.cx, dy = y - B.cy, d2 = dx * dx + dy * dy, far = hr + rad;
+    if (d2 >= far * far) return 0;
+    if (!en) return rad < hr && d2 < (hr - rad) * (hr - rad) ? 1 : 2;
     let inAll = true;
     for (let k = 0; k < en.length; k += 2) {
       const sd = dx * en[k] + dy * en[k + 1];
@@ -565,419 +586,442 @@ function buildLists(B, m) {
     }
     return inAll ? 1 : 2;
   };
-  // At most this many moves from one point can land in the hole: the points whose move toward
-  // j lands in it lie in a circle around v_j + jump (center - v_j), and K bounds how many of
-  // those circles one point can be in.
-  let Kh = 0;
-  if (avoid) {
-    const rc = m.jump * hr;
-    for (let j = 0; j < V; j++) {
-      const xj = verts[2 * j] + m.jump * (B.cx - verts[2 * j]), yj = verts[2 * j + 1] + m.jump * (B.cy - verts[2 * j + 1]);
-      let c = 0;
-      for (let k = 0; k < V; k++) {
-        const xk = verts[2 * k] + m.jump * (B.cx - verts[2 * k]), yk = verts[2 * k + 1] + m.jump * (B.cy - verts[2 * k + 1]);
-        if (Math.hypot(xj - xk, yj - yk) < 2 * rc) c++;
-      }
-      Kh = Math.max(Kh, c);
+  // the vertices whose move from anywhere in a circle lands in the hole, surely and maybe
+  let mIn = 0, mMay = 0;
+  const look = (x, y, rad) => {
+    mIn = mMay = 0;
+    for (let k = 0; k < V; k++) {
+      const c = vsHole(r * x + f * vx[k], r * y + f * vy[k], r * rad);
+      if (c === 1) mIn |= 1 << k; else if (c === 2) mMay |= 1 << k;
     }
-  }
-  const vs = m.view.s * W, vx0 = B.x0, vy0 = B.y0, vx1 = vx0 + vs, vy1 = vy0 + vs;
-  const restrict = m.rule === "restrict";
-  const S = restrict ? (avoid ? n : V * n) : 1;   // chain states: last vertex used and how many times in a row
-  const budget = Math.min(200000, Math.floor(2e6 / S));
-  const size = Math.max(hx1 - hx0, hy1 - hy0);
-  // When blocked picks count (history of 1), a blocked pick still becomes the last pick,
-  // so the walk can hop through blocked vertices before it moves. Q[u * V + j] is the
-  // chance that the next move is toward j when the last pick was u.
-  let Q = null;
-  if (raw) {
-    const T = (u, j) => (forb[(j - u + V) % V] ? 1 / V : 0);
-    Q = new Float64Array(V * V);
-    let R = new Float64Array(V * V);
-    for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) R[u * V + j] = T(u, j) ? 0 : 1 / V;
-    for (let it = 0; it < 5000; it++) {
-      let big = 0;
-      for (let i = 0; i < V * V; i++) { Q[i] += R[i]; big = Math.max(big, R[i]); }
-      if (big < 1e-17) break;
-      const R2 = new Float64Array(V * V);
-      for (let u = 0; u < V; u++) for (let v = 0; v < V; v++) {
-        const tv = T(u, v);
-        if (tv) for (let j = 0; j < V; j++) R2[u * V + j] += tv * R[v * V + j];
-      }
-      R = R2;
-    }
-  }
-  // Breadth first from the outermost move (the last pick) inward, until each copy is an
-  // eighth of the view or there would be too many lists.
-  let ox = new Float64Array(1), oy = new Float64Array(1);
-  const parents = [], picks = [];
-  let rm = 1, L = 0;
-  // Whether pick j can come just before the moves of list i (of the L found so far). Lists
-  // the rule never allows are left out, so the lists that can happen go deeper.
-  const HOLE_DEPTH = 6;
-  const allowed = (i, j) => {
-    if (restrict && !raw && L >= n) {
-      // j and the n - 1 moves after it the same, then a blocked one
-      let node = i, lev = L - 1, same = true;
-      for (let t = 0; t < n - 1; t++) {
-        if (picks[lev][node] !== j) { same = false; break; }
-        node = parents[lev][node]; lev--;
-      }
-      if (same) {
-        let off = picks[lev][node] - j;
-        if (off < 0) off += V;
-        if (forb[off]) return false;
-      }
-    }
-    if (Q && L >= 1 && Q[j * V + picks[L - 1][i]] === 0) return false;
-    if (avoid) {
-      // j, or one of the next few moves, surely lands in the hole
-      let x = r * acx + f * verts[2 * j], y = r * acy + f * verts[2 * j + 1], rad = r * arad;
-      if (vsHole(x, y, rad) === 1) return false;
-      let node = i, lev = L - 1;
-      for (let d = 0; d < HOLE_DEPTH && lev >= 0; d++) {
-        const k = picks[lev][node];
-        x = r * x + f * verts[2 * k]; y = r * y + f * verts[2 * k + 1]; rad *= r;
-        if (vsHole(x, y, rad) === 1) return false;
-        node = parents[lev][node]; lev--;
-      }
-    }
-    return true;
   };
-  while (rm * size > vs / 8 && L < 64) {
-    const nx = [], ny = [], par = [], pk = [];
-    const rn = rm * r, t = rm * (1 - r);
-    for (let i = 0; i < ox.length && nx.length <= budget; i++) {
+  // The chance that the next move is toward k in state (u, run), or the most it can be.
+  const chance = (k, u, run) => {
+    const A = (restrict && run >= n ? allow[u] : full) & ~mIn;
+    return (A >>> k) & 1 ? 1 / (bitCount(A & ~mMay) + ((mMay >>> k) & 1)) : 0;
+  };
+  // When blocked picks count, a blocked pick (or one that would land in the hole) still
+  // becomes the last pick, so the state can hop a few times before the next move. For the
+  // vertices that can be landed on, the chance of each next move and run from each state.
+  const hopsKept = new Map();
+  const hops = (ok) => {
+    let T = hopsKept.get(ok);
+    if (T) return T;
+    const M = new Float64Array(S * S), stay = [];
+    for (let u = 0; u < V; u++) for (let q = 1; q <= n; q++) {
+      const s = u * n + q - 1;
+      stay.push([]);
       for (let j = 0; j < V; j++) {
-        const cx = ox[i] + t * verts[2 * j], cy = oy[i] + t * verts[2 * j + 1];
-        if (rn * hx1 + cx < vx0 || rn * hx0 + cx > vx1 || rn * hy1 + cy < vy0 || rn * hy0 + cy > vy1) continue;
-        // a copy wholly inside the hole: the last move would land in it
-        if (avoid && vsHole(rn * acx + cx, rn * acy + cy, rn * arad) === 1) continue;
-        if (!allowed(i, j)) continue;
-        nx.push(cx); ny.push(cy); par.push(i); pk.push(j);
+        const s2 = j * n + (j === u ? Math.min(q + 1, n) : 1) - 1;
+        if ((q >= n && forb[(j - u + V) % V]) || !((ok >>> j) & 1)) stay[s].push(s2); else M[s * S + s2] += 1 / V;
       }
     }
-    if (nx.length > budget) break;
-    if (!nx.length) return { empty: true };
-    ox = Float64Array.from(nx); oy = Float64Array.from(ny);
-    parents.push(par); picks.push(pk);
-    rm = rn; L++;
-  }
-  if (L === 0) return null;
-  const nL = ox.length;
-  // addr[w * L + t] is pick t of list w in the order the picks are made
-  const addr = new Uint8Array(nL * L), last = new Uint8Array(nL);
-  for (let w = 0; w < nL; w++) {
-    let i = w;
-    for (let lev = L - 1; lev >= 0; lev--) { addr[w * L + (L - 1 - lev)] = picks[lev][i]; i = parents[lev][i]; }
-    last[w] = addr[w * L + L - 1];
-  }
-  if (avoid) return holeLists(B, m, { L, rm, nL, ox, oy, last, addr, r, f, acx, acy, arad, vsHole, Kh });
-  let aprob = null, aalias = null;
-  if (restrict) {
-    let nForb = 0;
-    for (let d = 0; d < V; d++) nForb += forb[d];
-    const pSame = 1 / (V - nForb), pFree = 1 / V;
-    // probability of each list from each state
-    const P = new Float64Array(S * nL), Z = new Float64Array(S);
-    for (let u = 0; u < V; u++) {
-      for (let run = 1; run <= n; run++) {
-        const s = u * n + run - 1;
-        let tot = 0;
-        for (let w = 0; w < nL; w++) {
-          let uu = u, rr = run, p = 1;
-          for (let t = 0; t < L; t++) {
-            const j = addr[w * L + t];
-            if (Q) { p *= Q[uu * V + j]; uu = j; if (!p) break; continue; }
-            if (rr >= n) {
-              let off = j - uu;
-              if (off < 0) off += V;
-              if (forb[off]) { p = 0; break; }
-              p *= pSame;
-            } else p *= pFree;
-            if (j === uu) { if (rr < n) rr++; } else { uu = j; rr = 1; }
-          }
-          P[s * nL + w] = p;
-          tot += p;
-        }
-        Z[s] = tot;
+    T = M.slice();
+    for (let it = 0; it < 5000; it++) {
+      const T2 = M.slice();
+      let big = 0;
+      for (let s = 0; s < S; s++) {
+        for (const t of stay[s]) for (let k = 0; k < S; k++) T2[s * S + k] += T[t * S + k] / V;
+        for (let k = 0; k < S; k++) big = Math.max(big, Math.abs(T2[s * S + k] - T[s * S + k]));
       }
+      T = T2;
+      if (big < 1e-16) break;
     }
-    let zmax = 0;
-    for (let s = 0; s < S; s++) zmax = Math.max(zmax, Z[s]);
-    if (zmax === 0) return { empty: true };
-    // One alias table per state picks a list in constant time. Its extra last outcome
-    // (index nL) means "plot nothing": states less likely to reach the view are thinned
-    // that way, so every state counts fairly.
-    const K = nL + 1;
-    aprob = new Float32Array(S * K);
-    aalias = new Int32Array(S * K);
-    const q = new Float64Array(K), small = new Int32Array(K), large = new Int32Array(K);
-    for (let s = 0; s < S; s++) {
-      for (let w = 0; w < nL; w++) q[w] = P[s * nL + w] / zmax * K;
-      q[nL] = (1 - Z[s] / zmax) * K;
-      let ns = 0, nl = 0;
-      for (let i = 0; i < K; i++) { if (q[i] < 1) small[ns++] = i; else large[nl++] = i; }
-      const o = s * K;
-      while (ns && nl) {
-        const a = small[--ns], b = large[--nl];
-        aprob[o + a] = q[a]; aalias[o + a] = b;
-        q[b] += q[a] - 1;
-        if (q[b] < 1) small[ns++] = b; else large[nl++] = b;
-      }
-      while (nl) { const b = large[--nl]; aprob[o + b] = 1; aalias[o + b] = b; }
-      while (ns) { const a = small[--ns]; aprob[o + a] = 1; aalias[o + a] = a; }
+    hopsKept.set(ok, T);
+    return T;
+  };
+  // the most each chance can be when some vertices only maybe land in the hole
+  const mostKept = new Map();
+  const mostHops = (inside, may) => {
+    if (!may) return hops(full & ~inside);
+    const key = inside * 2 ** V + may;
+    let T = mostKept.get(key);
+    if (T) return T;
+    T = new Float64Array(S * S);
+    if (bitCount(may) > 4) T.fill(1);
+    else for (let sub = may; ; sub = (sub - 1) & may) {
+      const H = hops(full & ~inside & ~sub);
+      for (let i = 0; i < S * S; i++) if (H[i] > T[i]) T[i] = H[i];
+      if (!sub) break;
     }
-  }
-  return { L, rL: rm, n: nL, ox, oy, last, aprob, aalias };
-}
+    mostKept.set(key, T);
+    return T;
+  };
 
-// Lists with a hole (see buildLists). The tables are keyed by the chain's last TAU moves:
-// they put the point in a copy of the shape r^TAU as big, so the moves after it can mostly
-// be judged from the list alone. Each list is applied from the point now, after those TAU
-// moves (they are its first picks), so its remaining L - TAU moves are what the table picks.
-function holeLists(B, m, c) {
-  const { verts, V, n, forb } = B, restrict = m.rule === "restrict";
-  const { L, nL, ox, oy, last, addr, r, f, acx, acy, arad, vsHole, Kh } = c;
-  const tau = Math.max(1, Math.min(V <= 16 ? 3 : 2, L - 2)), Ls = L - tau, nS = restrict ? n : 1;
-  let Vt = 1, rs = 1;
-  for (let t = 0; t < tau; t++) Vt *= V;
-  for (let t = 0; t < Ls; t++) rs *= r;
-  // group the lists by their first tau picks (pick t counts V^t)
-  const code = new Int32Array(nL), cnt = new Int32Array(Vt), start = new Int32Array(Vt + 1);
-  for (let w = 0; w < nL; w++) {
-    let k = 0, pw = 1;
-    for (let t = 0; t < tau; t++) { k += addr[w * L + t] * pw; pw *= V; }
-    code[w] = k; cnt[k]++;
+  // How much of the picture is where, from a quick run of the game on a small grid.
+  const map = { ...B, W: MASS, count: new Uint32Array(MASS * MASS), tint: null, x0: hx0, y0: hy0, scale: MASS / size, lists: null, rng: seedRng(m.seed + 0x5bd1e995), drawn: 0, moves: 0, tries: 0 };
+  step(map, 300000, 300000);
+  if (!map.drawn) return null;
+  const cell = size / MASS, sat = new Float64Array((MASS + 1) ** 2), filled = map.count.reduce((t, c) => t + (c > 0), 0);
+  const least = 0.2 / filled;
+  for (let y = 0; y < MASS; y++) for (let x = 0, row = 0; x < MASS; x++) {
+    row += map.count[y * MASS + x] / map.drawn;
+    sat[(y + 1) * (MASS + 1) + x + 1] = sat[y * (MASS + 1) + x + 1] + row;
   }
-  for (let k = 0; k < Vt; k++) start[k + 1] = start[k] + cnt[k];
-  const order = new Int32Array(nL), at = start.slice(0, Vt);
-  for (let w = 0; w < nL; w++) order[at[code[w]]++] = w;
-  const full = (1 << V) - 1, allow = new Int32Array(V);
-  for (let u = 0; u < V; u++) for (let j = 0; j < V; j++) if (!forb[(j - u + V) % V]) allow[u] |= 1 << j;
-  const bits = (x) => { let k = 0; while (x) { x &= x - 1; k++; } return k; };
-  // per list, in grouped order: offset after the prefix, color, remaining picks, how many of
-  // them the page checks (T), and with each run length the chance (P) and the bounds (G)
-  const sox = new Float64Array(nL), soy = new Float64Array(nL), slast = new Uint8Array(nL), pk = new Uint8Array(nL * Ls), T = new Uint8Array(nL);
-  const P = new Float64Array(nS * nL), G = new Float64Array(nS * nL), Z = new Float64Array(nS * Vt);
-  const inM = new Int32Array(L), mayM = new Int32Array(L);
-  // masks of the checked moves, T[i] of them from moff[i]
-  const moff = new Int32Array(nL + 1);
-  let mIn = new Int32Array(1024), mMay = new Int32Array(1024);
-  for (let i = 0; i < nL; i++) {
-    const w = order[i];
-    let x = acx, y = acy, rad = arad, px = 0, py = 0;
-    for (let t = 0; t < tau; t++) {
-      const j = addr[w * L + t];
-      x = r * x + f * verts[2 * j]; y = r * y + f * verts[2 * j + 1]; rad *= r;
-      px = r * px + f * verts[2 * j]; py = r * py + f * verts[2 * j + 1];
+  const satAt = (x, y) => {
+    x = Math.min(MASS, Math.max(0, x)); y = Math.min(MASS, Math.max(0, y));
+    const i = Math.min(MASS - 1, x | 0), j = Math.min(MASS - 1, y | 0), a = x - i, b = y - j, o = j * (MASS + 1) + i;
+    return (1 - b) * ((1 - a) * sat[o] + a * sat[o + 1]) + b * ((1 - a) * sat[o + MASS + 1] + a * sat[o + MASS + 2]);
+  };
+  const massOf = (x, y, h) => {
+    const X = (x - hx0) / cell, Y = (y - hy0) / cell, H = h / cell;
+    if (H > 0.4) return satAt(X + H, Y + H) - satAt(X - H, Y + H) - satAt(X + H, Y - H) + satAt(X - H, Y - H);
+    const i = Math.min(MASS - 1, Math.max(0, X | 0)), j = Math.min(MASS - 1, Math.max(0, Y | 0));
+    return map.count[j * MASS + i] / map.drawn * 4 * H * H;
+  };
+
+  const h0 = m.view.s * W / 2, x0 = B.x0 + h0, y0 = B.y0 + h0;
+  if (massOf(x0, y0, h0) > 0.3) return null;
+
+  // Lists of one length: the square's middle, how many lists this one stands for, the chance
+  // of its moves after the first for each run once the first is made (g), its first and last
+  // picks, and whether that chance is the same all over the square (sure).
+  const level = (cap) => ({ cap, x: new Float64Array(cap), y: new Float64Array(cap), w: new Float64Array(cap), g: new Float64Array(cap * hn), pick: new Uint8Array(cap), last: new Uint8Array(cap), sure: new Uint8Array(cap), up: new Int32Array(cap), id: new Int32Array(cap), imp: new Float64Array(cap) });
+  // Lists that are followed move by move, each linked to the list without its first pick.
+  const upK = [], pickK = [], sureK = [], gK = [];
+  const keep = (A, i) => {
+    if (A.id[i] < 0) {
+      A.id[i] = upK.length;
+      upK.push(A.up[i]); pickK.push(A.pick[i]); sureK.push(A.sure[i]);
+      for (let q = 0; q < hn; q++) gK.push(A.g[i * hn + q]);
     }
-    sox[i] = ox[w] - rs * px; soy[i] = oy[w] - rs * py; slast[i] = last[w];
-    let tw = 0;
-    for (let t = tau; t < L; t++) {
-      const bx = r * x, by = r * y, br = r * rad;
-      let mi = 0, mm = 0;
-      for (let k = 0; k < V; k++) {
-        const cl = vsHole(bx + f * verts[2 * k], by + f * verts[2 * k + 1], br);
-        if (cl === 1) mi |= 1 << k; else if (cl === 2) mm |= 1 << k;
+    return A.id[i];
+  };
+  let cur = level(1), nxt = level(1024), count = 1, h = h0, thinned = false;
+  cur.x[0] = x0; cur.y[0] = y0; cur.w[0] = 1;
+  const g = new Float64Array(hn), rnd = seedRng(m.seed + 0x2545f491);
+  // sfc32, as in step
+  const next = () => {
+    const t = (((rnd[0] + rnd[1]) | 0) + (rnd[3] = (rnd[3] + 1) | 0)) | 0;
+    rnd[0] = rnd[1] ^ (rnd[1] >>> 9);
+    rnd[1] = (rnd[2] + (rnd[2] << 3)) | 0;
+    rnd[2] = (((rnd[2] << 21) | (rnd[2] >>> 11)) + t) | 0;
+    return (t >>> 0) / 4294967296;
+  };
+  for (let L = 0; ; L++) {
+    if (nxt.cap < count * V) nxt = level(Math.max(count * V, 2 * nxt.cap));
+    const h2 = h / r;
+    let c = 0;
+    for (let i = 0; i < count; i++) {
+      const x = cur.x[i], y = cur.y[i], k = cur.pick[i], o = i * hn;
+      if (avoid) {
+        if (vsHole(x, y, h * Math.SQRT2) === 1) continue;   // the move into the square lands in the hole
+        if (L) look(x, y, h * Math.SQRT2);
       }
-      inM[t] = mi; mayM[t] = mm;
-      if (mm) tw = t + 1;
-      const j = addr[w * L + t];
-      pk[i * Ls + t - tau] = j;
-      x = bx + f * verts[2 * j]; y = by + f * verts[2 * j + 1]; rad = br;
-    }
-    T[i] = tw ? tw - tau : 0;
-    moff[i + 1] = moff[i] + T[i];
-    if (moff[i + 1] > mIn.length) {
-      const a = new Int32Array(mIn.length * 2), b = new Int32Array(mIn.length * 2);
-      a.set(mIn); b.set(mMay); mIn = a; mMay = b;
-    }
-    for (let t = 0; t < T[i]; t++) { mIn[moff[i] + t] = inM[tau + t]; mMay[moff[i] + t] = mayM[tau + t]; }
-    for (let s = 0; s < nS; s++) {
-      let uu = addr[w * L + tau - 1], rr = s + 1, p = 1, g = 1;
-      for (let t = tau; t < L; t++) {
-        const j = addr[w * L + t], A = restrict && rr >= n ? allow[uu] : full;
-        if (!((A >>> j) & 1) || ((inM[t] >>> j) & 1)) { p = 0; break; }
-        const deg = bits(A), cin = bits(A & inM[t]), cmay = bits(A & mayM[t]);
-        const nb = cmay ? Math.max(1, deg - cin - cmay, deg - Kh) : deg - cin;
-        p *= 1 / nb;
-        if (cmay) g *= nb;
-        if (j === uu) { if (rr < n) rr++; } else { uu = j; rr = 1; }
+      const T = raw && L ? hops(full & ~mIn) : null;
+      for (let j = 0; j < V; j++) {
+        const cx = (x - f * vx[j]) / r, cy = (y - f * vy[j]) / r;
+        if (!meets(cx, cy, h2)) continue;
+        let sure = 1, any = 0;
+        if (!L) { g.fill(1); any = 1; }
+        else {
+          if (avoid && (mMay & (hn === 1 && restrict && !raw ? allow[j] : full))) sure = 0;
+          if (!cur.sure[i]) sure = 0;
+          for (let q = 1; q <= hn; q++) {
+            let p = 0;
+            if (T) {
+              for (let q2 = 0; q2 < n; q2++) p += T[(j * n + q - 1) * S + k * n + q2] * cur.g[o + q2];
+              if (!sure) p = Math.max(p, 1e-3 * cur.g[o]);
+            } else p = chance(k, j, q) * cur.g[o + (k === j ? Math.min(q, hn - 1) : 0)];
+            g[q - 1] = p;
+            any += p;
+          }
+        }
+        if (!any) continue;
+        nxt.x[c] = cx; nxt.y[c] = cy; nxt.w[c] = cur.w[i]; nxt.pick[c] = j; nxt.last[c] = L ? cur.last[i] : j;
+        nxt.sure[c] = sure; nxt.id[c] = -1; nxt.up[c] = sure ? -1 : keep(cur, i);
+        for (let q = 0; q < hn; q++) nxt.g[c * hn + q] = g[q];
+        c++;
       }
-      P[s * nL + i] = p; G[s * nL + i] = g;
-      Z[s * Vt + code[w]] += p;
     }
-  }
-  let zmax = 0, most = 0;
-  for (let k = 0; k < Z.length; k++) zmax = Math.max(zmax, Z[k]);
-  for (let k = 0; k < Vt; k++) most = Math.max(most, cnt[k]);
-  if (zmax === 0) return { empty: true };
-  // one alias table per (prefix, run length) over that prefix's lists, plus "plot nothing"
-  const span = nL + Vt, aprob = new Float32Array(nS * span), aalias = new Int32Array(nS * span);
-  const q = new Float64Array(most + 1), small = new Int32Array(most + 1), large = new Int32Array(most + 1);
-  for (let s = 0; s < nS; s++) for (let k = 0; k < Vt; k++) {
-    const K = cnt[k] + 1, o = s * span + start[k] + k;
-    for (let i = 0; i < cnt[k]; i++) q[i] = P[s * nL + start[k] + i] / zmax * K;
-    q[cnt[k]] = Math.max(0, 1 - Z[s * Vt + k] / zmax) * K;
-    let ns = 0, nl = 0;
-    for (let i = 0; i < K; i++) { if (q[i] < 1) small[ns++] = i; else large[nl++] = i; }
-    while (ns && nl) {
-      const a = small[--ns], b = large[--nl];
-      aprob[o + a] = q[a]; aalias[o + a] = b;
-      q[b] += q[a] - 1;
-      if (q[b] < 1) small[ns++] = b; else large[nl++] = b;
+    if (!c) return { empty: true };
+    // on average, over where points are: the lists a point is in, their chances added up, and
+    // the squares of their chances
+    let a0 = 0, a1 = 0, a2 = 0, tot = 0, vague = 0;
+    const area = 4 * h2 * h2 / (cell * cell) * least;
+    for (let i = 0; i < c; i++) {
+      const p = nxt.w[i] * (hn > 1 ? (nxt.g[i * hn] * (V - 1) + nxt.g[i * hn + 1]) / V : nxt.g[i]) + 1e-300, mu = massOf(nxt.x[i], nxt.y[i], h2);
+      a0 += mu; a1 += p * mu; a2 += p * p * mu; vague += 1 - nxt.sure[i];
+      tot += nxt.imp[i] = p * (mu + Math.min(least, area));
     }
-    while (nl) { const b = large[--nl]; aprob[o + b] = 1; aalias[o + b] = b; }
-    while (ns) { const a = small[--ns]; aprob[o + a] = 1; aalias[o + a] = a; }
+    const wide = 2 * h2 / size;
+    if (c > MAX_LISTS) {
+      // Keep lists with importance over `cut` as they are, and the others with chance
+      // importance / cut, each then standing for cut / importance of them.
+      let cut = tot / MAX_LISTS;
+      for (let it = 0; it < 20; it++) {
+        let big = 0, rest = 0;
+        for (let i = 0; i < c; i++) if (nxt.imp[i] >= cut) big++; else rest += nxt.imp[i];
+        const cut2 = rest / Math.max(1, MAX_LISTS - big);
+        if (Math.abs(cut2 - cut) < 1e-6 * cut) break;
+        cut = cut2;
+      }
+      let at = next(), sum = 0, k = 0;
+      for (let i = 0; i < c; i++) {
+        const q = nxt.imp[i] / cut;
+        if (q < 1) { sum += q; if (sum <= at) continue; at++; }
+        nxt.x[k] = nxt.x[i]; nxt.y[k] = nxt.y[i]; nxt.w[k] = q < 1 ? nxt.w[i] / q : nxt.w[i];
+        nxt.pick[k] = nxt.pick[i]; nxt.last[k] = nxt.last[i]; nxt.sure[k] = nxt.sure[i]; nxt.up[k] = nxt.up[i];
+        for (let s = 0; s < hn; s++) nxt.g[k * hn + s] = nxt.g[i * hn + s];
+        k++;
+      }
+      vague *= k / c;
+      c = k;
+      thinned = true;
+      a0 = a1 = a2 = 0;
+      for (let i = 0; i < c; i++) {
+        const p = nxt.w[i] * (hn > 1 ? (nxt.g[i * hn] * (V - 1) + nxt.g[i * hn + 1]) / V : nxt.g[i]), mu = massOf(nxt.x[i], nxt.y[i], h2);
+        a0 += mu; a1 += p * mu; a2 += p * p * mu;
+      }
+    }
+    [cur, nxt] = [nxt, cur];
+    count = c; h = h2;
+    // Enough lists for a point or two from most moves, or squares so big that longer lists
+    // would not add any.
+    if (wide >= 8 || (wide >= 1 / 40 && ((!long && a1 * a1 >= 6 * a2) || a0 >= (vague > 0.2 * c && !long ? 20 : AT_ONCE)))) break;
+    if (L > 2000) return null;
   }
-  return { hole: true, L, tau, Ls, rs, Vt1: Vt / V, n: nL, span, start, cnt, sox, soy, last: slast, pk, T, G, aprob, aalias, moff, mIn, mMay };
+
+  const id = new Int32Array(count);
+  for (let i = 0; i < count; i++) id[i] = keep(cur, i);
+  const up = Int32Array.from(upK), pick = Uint8Array.from(pickK), sureAt = Uint8Array.from(sureK), G = Float64Array.from(gK);
+  // The chance that a point anywhere in a circle, in state (u, run), makes the moves of list
+  // w next, or the most it can be, with `maybe` set.
+  let maybe = false, runs = new Float64Array(n), runs2 = new Float64Array(n);
+  const weigh = (w, x, y, rad, u, run) => {
+    let p = 1;
+    maybe = false;
+    if (raw) { runs.fill(0); runs[run - 1] = 1; }
+    for (;;) {
+      const k = pick[w];
+      if (avoid) look(x, y, rad);
+      if (raw) {
+        const T = mostHops(mIn, mMay);
+        if (mMay) maybe = true;
+        let any = 0;
+        for (let q2 = 0; q2 < n; q2++) {
+          let t = 0;
+          for (let q = 0; q < n; q++) t += runs[q] * T[(u * n + q) * S + k * n + q2];
+          runs2[q2] = t; any += t;
+        }
+        if (!any) return 0;
+        [runs, runs2] = [runs2, runs];
+        u = k;
+        if (sureAt[w]) { p = 0; for (let q = 0; q < n; q++) p += runs[q] * G[w * n + q]; return p; }
+        if (up[w] < 0) { p = 0; for (let q = 0; q < n; q++) p += runs[q]; return p; }
+      } else {
+        const c = chance(k, u, run);
+        if (!c) return 0;
+        p *= c;
+        if (mMay & (restrict && run >= n ? allow[u] : full)) maybe = true;
+        if (k === u) { if (run < hn) run++; } else { u = k; run = 1; }
+        if (sureAt[w]) return p * G[w * hn + (restrict ? run - 1 : 0)];
+      }
+      x = r * x + f * vx[k]; y = r * y + f * vy[k]; rad *= r;
+      w = up[w];
+    }
+  };
+
+  // the lists whose square reaches into each cell of the grid
+  const cs = size / GRID, cells = GRID * GRID, start = new Int32Array(cells + 1);
+  const clampC = (v) => Math.min(GRID - 1, Math.max(0, Math.floor(v)));
+  for (let pass = 0, list; pass < 2; pass++) {
+    if (pass) { for (let k = 0; k < cells; k++) start[k + 1] += start[k]; list = new Int32Array(start[cells]); }
+    const at = pass ? start.slice(0, cells) : null;
+    for (let i = 0; i < count; i++) {
+      const a0 = clampC((cur.x[i] - h - hx0) / cs), a1 = clampC((cur.x[i] + h - hx0) / cs), b0 = clampC((cur.y[i] - h - hy0) / cs), b1 = clampC((cur.y[i] + h - hy0) / cs);
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) { if (pass) list[at[b * GRID + a]++] = i; else start[b * GRID + a + 1]++; }
+    }
+    if (pass) B.cellList = list;
+  }
+  const cellList = B.cellList;
+  delete B.cellList;
+  // The tables: for a cell and state, the lists with their chances added up (sum), and the
+  // bound for those whose chance depends on where in the cell the point is.
+  const t = {
+    x: cur.x.slice(0, count), y: cur.y.slice(0, count), last: cur.last.slice(0, count), k: W / (2 * h), n: count, L: 0, thinned,
+    GRID, gx: hx0, gy: hy0, gk: 1 / cs, S, hn, cells,
+    from: new Int32Array(S * cells), to: new Int32Array(S * cells), top: new Float64Array(S * cells).fill(-1), used: 0,
+    each: 1, probe: null,
+    list: new Int32Array(1 << 16), sum: new Float64Array(1 << 16), bound: new Float32Array(1 << 16), fill: null, actual: null,
+  };
+  const first = new Float64Array(V), after = new Uint8Array(V);
+  t.fill = (key) => {
+    const s = (key / cells) | 0, c = key - s * cells, u = restrict ? (s / hn) | 0 : 0, run = restrict ? s % hn + 1 : 1;
+    const x = hx0 + (c % GRID + 0.5) * cs, y = hy0 + (((c / GRID) | 0) + 0.5) * cs, rad = cs * Math.SQRT1_2 * (1 + 1e-9);
+    const need = t.used + start[c + 1] - start[c];
+    if (need > t.list.length) {
+      const cap = Math.max(need, 2 * t.list.length);
+      const a = new Int32Array(cap), b = new Float64Array(cap), d = new Float32Array(cap);
+      a.set(t.list); b.set(t.sum); d.set(t.bound);
+      t.list = a; t.sum = b; t.bound = d;
+    }
+    // the chance of each first move from this cell and state, with the run it leads to
+    if (avoid) look(x, y, rad);
+    const T = raw ? mostHops(mIn, mMay) : null, s0 = (u * n + run - 1) * S;
+    const unsure = raw ? mMay !== 0 : (mMay & (restrict && run >= n ? allow[u] : full)) !== 0;
+    if (!raw) for (let k = 0; k < V; k++) { first[k] = chance(k, u, run); after[k] = k === u ? Math.min(run, hn - 1) : 0; }
+    let sum = 0, at = t.used;
+    t.from[key] = at;
+    for (let e = start[c]; e < start[c + 1]; e++) {
+      const w = cellList[e], o = w * hn;
+      let p = 0;
+      maybe = unsure;
+      if (!cur.sure[w]) p = weigh(id[w], x, y, rad, u, run);
+      else if (raw) for (let q = 0, a = s0 + cur.pick[w] * n; q < n; q++) p += T[a + q] * cur.g[o + q];
+      else p = first[cur.pick[w]] * cur.g[o + after[cur.pick[w]]];
+      if (!p) continue;
+      sum += p * cur.w[w];
+      t.list[at] = w; t.sum[at] = sum; t.bound[at] = maybe ? p * (1 + 1e-6) : 0;
+      at++;
+    }
+    t.to[key] = t.used = at;
+    t.top[key] = sum;
+  };
+  t.actual = (w, x, y, u, run) => weigh(id[w], x, y, 0, u, run);
+  // A short run finds the chances of the lists points are really in, and from them how much
+  // chance adds up to one point: enough that a list hardly ever gets two from one move.
+  const seen = [];
+  let looked = 0, a1 = 0, a2 = 0;
+  t.probe = (x, y, key) => {
+    if (looked > 1e6 || seen.length > 20000) return;
+    if (t.top[key] < 0) t.fill(key);
+    looked += t.to[key] - t.from[key];
+    for (let e = t.from[key], was = 0; e < t.to[key]; was = t.sum[e++]) {
+      const w = t.list[e], p = t.sum[e] - was;
+      if (Math.abs(x - t.x[w]) < h && Math.abs(y - t.y[w]) < h) { a1 += p; a2 += p * p; seen.push(p); }
+    }
+  };
+  step({ ...map, lists: t, drawn: 0, moves: 0, tries: 0, burn: 64 }, 30000, 30000);
+  t.probe = null;
+  // No point was in any of the squares: longer lists tell whether one ever can be.
+  if (!a1 && !long) return buildLists(B, m, true);
+  if (a1 > 0) {
+    const by = Float64Array.from(seen).sort();
+    let k = by.length - 1;
+    for (let over = 0; over < 0.001 * a1 && k > 0; k--) over += by[k];
+    t.each = Math.max(4 * a2 / a1, by[k]);
+  } else for (const v of t.top) t.each = Math.max(v, t.each === 1 ? 0 : t.each);
+  return t;
 }
 
 // Runs the chaos game for up to `maxMoves` moves, stopping early once `want` more points
 // land in view. Stops as stuck when almost every pick is skipped.
 function step(B, want, maxMoves) {
-  const { count, cr, cg, cb, verts, V, jump, rule, avoid, forb, n, hist, rawHist, raw, cx, cy, r2, edges, W, colR, colG, colB, x0, y0, scale, lists } = B;
-  const en = edges && edges.n, ed = edges && edges.d, ek = edges ? en.length : 0;
-  let [a, b, c, d] = B.rng;
-  // sfc32
-  const next = () => {
-    const t = (((a + b) | 0) + (d = (d + 1) | 0)) | 0;
-    a = b ^ (b >>> 9);
-    b = (c + (c << 3)) | 0;
-    c = (c << 21) | (c >>> 11);
-    c = (c + t) | 0;
-    return t >>> 0;
-  };
-  let px = B.px, py = B.py, burn = B.burn, u = B.u, run = B.run;
-  const f = 1 / jump;
+  const { count, tint, verts, V, avoid, forb, n, raw, cx, cy, r2, edges, W, colR, colG, colB, x0, y0, scale, lists } = B;
+  const restrict = B.rule === 2, en = edges && edges.n, ed = edges ? edges.d : 0, ek = edges ? en.length : 0;
+  // sfc32, written out where it is used: as a function it takes most of the time
+  let [a, b, c, d] = B.rng, t = 0;
+  let px = B.px, py = B.py, burn = B.burn, u = B.u, run = B.run, turn = B.turn;
+  const f = 1 / B.jump, pick = V / 4294967296;
   // the lists' arrays as locals, read on every point
-  const nL = lists ? lists.n : 0, rL = lists ? lists.rL : 0;
-  const lox = lists && lists.ox, loy = lists && lists.oy, llast = lists && lists.last;
-  const aprob = lists && lists.aprob, aalias = lists && lists.aalias, K = nL + 1;
-  const hl = lists && lists.hole ? lists : null;
-  const allowAfter = B.allowAfter, fullMask = (1 << V) - 1;
-  // the hole lists' arrays as locals too
-  const hcnt = hl && hl.cnt, hstart = hl && hl.start, hspan = hl ? hl.span : 0, haprob = hl && hl.aprob, halias = hl && hl.aalias;
-  const hT = hl && hl.T, hpk = hl && hl.pk, hLs = hl ? hl.Ls : 0, hG = hl && hl.G, hmoff = hl && hl.moff, hmIn = hl && hl.mIn, hmMay = hl && hl.mMay;
-  const hrs = hl ? hl.rs : 0, hsox = hl && hl.sox, hsoy = hl && hl.soy, hlast = hl && hl.last, hVt1 = hl ? hl.Vt1 : 0;
-  let pre = B.pre;
-  const inHole = (x, y) => {
-    const dx = x - cx, dy = y - cy;
-    if (dx * dx + dy * dy >= r2) return false;
-    if (en) for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) return false;
-    return true;
-  };
+  const qx = lists && lists.x, qy = lists && lists.y, qk = lists ? lists.k : 0, qlast = lists && lists.last;
+  const from = lists && lists.from, to = lists && lists.to, tops = lists && lists.top, gx = lists ? lists.gx : 0, gy = lists ? lists.gy : 0, gk = lists ? lists.gk : 0;
+  const cells = lists ? lists.cells : 0, half = W / 2, each = lists ? lists.each : 1, probe = lists ? lists.probe : null;
+  let list = lists && lists.list, sum = lists && lists.sum, bound = lists && lists.bound;
   let drawn = 0, moves = 0, tries = 0;
   const maxTries = maxMoves * 64 + 4096;
   while (drawn < want && moves < maxMoves) {
     if (++tries > maxTries) { B.stuck = true; break; }
-    const j = (next() * V / 4294967296) | 0;
-
-    // a pick becomes the last pick once it is used, or straight away if blocked picks count
-    const h = rule === 2 ? (raw ? rawHist : hist) : null;
-    if (h) {
-      let same = true;
-      for (let i = 1; i < n; i++) if (h[i] !== h[0]) { same = false; break; }
-      let off = j - h[n - 1];
+    t = (((a + b) | 0) + (d = (d + 1) | 0)) | 0; a = b ^ (b >>> 9); b = (c + (c << 3)) | 0; c = (((c << 21) | (c >>> 11)) + t) | 0;
+    const j = ((t >>> 0) * pick) | 0;
+    if (restrict && run >= n) {
+      let off = j - u;
       if (off < 0) off += V;
-      if (same && forb[off] === 1) {
-        if (raw) { for (let i = 0; i < n - 1; i++) h[i] = h[i + 1]; h[n - 1] = j; }
+      if (forb[off] === 1) {
+        // a blocked pick becomes the last pick only if blocked picks count
+        if (raw && j !== u) { u = j; run = 1; }
         continue;
       }
     }
-
     const nx = px + (verts[2 * j] - px) * f;
     const ny = py + (verts[2 * j + 1] - py) * f;
     if (avoid) {
       const dx = nx - cx, dy = ny - cy;
       let inside = dx * dx + dy * dy < r2;
-      if (inside && en) for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) { inside = false; break; }
+      if (inside) for (let k = 0; k < ek; k += 2) if (dx * en[k] + dy * en[k + 1] >= ed) { inside = false; break; }
       if (inside) {
-        if (h && raw) { for (let i = 0; i < n - 1; i++) h[i] = h[i + 1]; h[n - 1] = j; }
+        if (raw) { if (j !== u) { u = j; run = 1; } else if (run < n) run++; }
         continue;
       }
     }
-    if (h) {
-      for (let i = 0; i < n - 1; i++) h[i] = h[i + 1];
-      h[n - 1] = j;
-      // state for buildLists: last vertex used and its run, up to n
-      if (j === u) { if (run < n) run++; } else { u = j; run = 1; }
-    }
+    if (restrict) { if (j !== u) { u = j; run = 1; } else if (run < n) run++; }
     px = nx; py = ny;
-    if (hl) pre = ((pre / V) | 0) + j * hVt1;
     moves++;
     if (burn > 0) { burn--; continue; }
 
-    let X = px, Y = py, col = j;
-    if (hl) {
-      // with a hole: a list for the last tau moves and the run length (see holeLists)
-      const st = rule === 2 ? run - 1 : 0, c = hcnt[pre];
-      if (!c) continue;
-      const o = st * hspan + hstart[pre] + pre, i = (next() * (c + 1) / 4294967296) | 0;
-      const e = next() < haprob[o + i] * 4294967296 ? i : halias[o + i];
-      if (e === c) continue;
-      const w = hstart[pre] + e, tw = hT[w];
-      if (tw) {
-        // follow the moves the list could not judge alone: drop the point if one lands in the
-        // hole, else keep it with chance (bounds) / (actual counts of moves)
-        let x = px, y = py, uu = u, rr = run, prod = 1, ok = true;
-        const mo = hmoff[w];
-        for (let t = 0; t < tw; t++) {
-          const jj = hpk[w * hLs + t], A = rule === 2 && rr >= n ? allowAfter[uu] : fullMask;
-          const mi = hmIn[mo + t], mm = hmMay[mo + t];
-          const qx = x + (verts[2 * jj] - x) * f, qy = y + (verts[2 * jj + 1] - y) * f;
-          if (((mm >>> jj) & 1) && inHole(qx, qy)) { ok = false; break; }
-          let am = A & mm;
-          if (am) {
-            // vertices surely reachable, plus the uncertain ones that turn out to be
-            let k = bitCount(A & ~mi & ~mm);
-            while (am) {
-              const v = 31 - Math.clz32(am & -am);
-              am &= am - 1;
-              if (!inHole(x + (verts[2 * v] - x) * f, y + (verts[2 * v + 1] - y) * f)) k++;
-            }
-            prod *= k;
-          }
-          x = qx; y = qy;
-          if (jj === uu) { if (rr < n) rr++; } else { uu = jj; rr = 1; }
-        }
-        if (!ok || next() >= hG[st * nL + w] / prod * 4294967296) continue;
+    if (!lists) {
+      // Only points inside the view are drawn and counted. With the full view this is the
+      // whole canvas, which every point lands in.
+      const sx = (px - x0) * scale, sy = (py - y0) * scale;
+      if (sx >= 0 && sx < W && sy >= 0 && sy < W) {
+        const i = (sy | 0) * W + (sx | 0);
+        count[i]++;
+        if (tint) { tint[3 * i] += colR[j]; tint[3 * i + 1] += colG[j]; tint[3 * i + 2] += colB[j]; }
+        drawn++;
       }
-      X = hrs * px + hsox[w];
-      Y = hrs * py + hsoy[w];
-      col = hlast[w];
-    } else if (nL) {
-      let w;
-      if (aprob) {
-        const i = (next() * K / 4294967296) | 0, o = (u * n + run - 1) * K + i;
-        w = next() < aprob[o] * 4294967296 ? i : aalias[o];
-        if (w === nL) continue;
-      } else {
-        w = (next() * nL / 4294967296) | 0;
-      }
-      X = rL * px + lox[w];
-      Y = rL * py + loy[w];
-      col = llast[w];
+      continue;
     }
-
-    // Only points inside the view are drawn and counted. With the full view this is the
-    // whole canvas, which every point lands in.
-    const sx = (X - x0) * scale, sy = (Y - y0) * scale;
-    if (sx >= 0 && sx < W && sy >= 0 && sy < W) {
-      const i = (sy | 0) * W + (sx | 0);
-      count[i]++;
-      if (cr) { cr[i] += colR[col]; cg[i] += colG[col]; cb[i] += colB[col]; }
-      drawn++;
+    // zoomed in: the lists for the point's cell and state (see buildLists), and a point each
+    // time their chances add up to `each`. Where that starts moves on by the golden ratio with
+    // every move: near a corner the game stays in the same few squares for several moves, and
+    // starting at random would then often give one list several points close together.
+    const key = ((py - gy) * gk | 0) * GRID + ((px - gx) * gk | 0) + (restrict ? (u * n + run - 1) * cells : 0);
+    if (probe) { probe(px, py, key); continue; }
+    let top = tops[key];
+    turn += 0.6180339887498949;
+    if (turn >= 1) turn--;
+    if (top <= 0) {
+      if (top === 0) continue;
+      lists.fill(key);
+      list = lists.list; sum = lists.sum; bound = lists.bound; top = tops[key];
+    }
+    let at = turn * each;
+    if (at >= top) continue;
+    let lo = from[key];
+    const end = to[key] - 1;
+    for (; at < top && drawn < want; at += each) {
+      let hi = end;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (sum[mid] > at) hi = mid; else lo = mid + 1; }
+      const w = list[lo], sx = (px - qx[w]) * qk + half, sy = (py - qy[w]) * qk + half;
+      if (sx >= 0 && sx < W && sy >= 0 && sy < W) {
+        if (bound[lo] > 0) {
+          t = (((a + b) | 0) + (d = (d + 1) | 0)) | 0; a = b ^ (b >>> 9); b = (c + (c << 3)) | 0; c = (((c << 21) | (c >>> 11)) + t) | 0;
+          if ((t >>> 0) / 4294967296 * bound[lo] >= lists.actual(w, px, py, u, run)) continue;
+        }
+        const i = (sy | 0) * W + (sx | 0), col = qlast[w];
+        count[i]++;
+        if (tint) { tint[3 * i] += colR[col]; tint[3 * i + 1] += colG[col]; tint[3 * i + 2] += colB[col]; }
+        drawn++;
+      }
     }
   }
   B.rng = [a, b, c, d];
-  B.px = px; B.py = py; B.burn = burn; B.u = u; B.run = run; B.pre = pre;
+  B.px = px; B.py = py; B.burn = burn; B.u = u; B.run = run; B.turn = turn;
   B.drawn += drawn; B.moves += moves; B.tries += tries;
 }
 
+// With fewer points asked for than are drawn, a random pick of that many of them, as counts.
+function pointsAsked(B) {
+  if (B.drawn <= B.target) return B.count;
+  if (B.thin && B.thin.target === B.target && B.thin.drawn === B.drawn) return B.thin.count;
+  const count = new Uint32Array(B.count.length);
+  let [a, b, c, d] = seedRng(B.target), want = B.target, left = B.drawn;
+  for (let i = 0; i < count.length; i++) for (let k = B.count[i]; k > 0; k--) {
+    // sfc32, as in step
+    const t = (((a + b) | 0) + (d = (d + 1) | 0)) | 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) | 0;
+    c = (((c << 21) | (c >>> 11)) + t) | 0;
+    if ((t >>> 0) / 4294967296 * left < want) { count[i]++; want--; }
+    left--;
+  }
+  B.thin = { target: B.target, drawn: B.drawn, count };
+  return count;
+}
+
 function paint(B) {
-  const { W, count, cr, cg, cb } = B;
+  const { W, tint, count: all } = B, count = pointsAsked(B);
   const px = W * W;
   const out = new Uint8ClampedArray(px * 4);
   let max = 0;
@@ -1001,9 +1045,9 @@ function paint(B) {
     out[o + 3] = 255;
     if (cnt === 0) continue;
     const v = (cnt < lutN ? lut[cnt] : bright(cnt)) * 255;
-    if (cr) {
-      const s = v / cnt;
-      out[o] = cr[i] * s; out[o + 1] = cg[i] * s; out[o + 2] = cb[i] * s;
+    if (B.color) {
+      const s = v / all[i], k = 3 * i;
+      out[o] = tint[k] * s; out[o + 1] = tint[k + 1] * s; out[o + 2] = tint[k + 2] * s;
     } else {
       out[o] = out[o + 1] = out[o + 2] = v;
     }
@@ -1080,29 +1124,38 @@ function resize(src, n, m, color) {
 
 function post(B, done) {
   const rgba = paint(B);
-  postMessage({ id: B.id, W: B.W, color: !!B.cr, rgba: rgba.buffer, drawn: B.drawn, target: B.target, ms: B.ms, done, stuck: B.stuck, capped: B.capped }, [rgba.buffer]);
+  postMessage({ id: B.id, W: B.W, color: B.color, rgba: rgba.buffer, drawn: Math.min(B.drawn, B.target), target: B.target, ms: B.ms, done, stuck: B.stuck, capped: B.capped }, [rgba.buffer]);
 }
 
 async function render(m) {
   const id = m.id;
-  setup(m);
+  if (buf && m.key && buf.key === m.key && (buf.tint || m.color !== "vertex")) {
+    // the same picture, with more or fewer points or in other colors: carry on from there
+    buf.id = id;
+    buf.color = m.color === "vertex";
+    if (m.points > buf.target) buf.capped = false;
+    buf.target = m.points;
+    buf.running = true;
+  } else setup(m);
   const B = buf;
-  if (B.allBlocked) { B.stuck = true; B.running = false; post(B, true); return; }
-  if (B.lists && B.lists.empty) { B.capped = true; B.running = false; post(B, true); return; }
+  if (B.allBlocked) B.stuck = true;
+  if (B.lists && B.lists.empty) B.capped = true;
   const t0 = performance.now();
-  let lastPost = 0, posted = false, first = true;
+  let lastPost = 0, posted = false, chunk = 120000;
   while (B.drawn < B.target && !B.stuck && !B.capped) {
     const t = performance.now();
-    step(B, B.target - B.drawn, first ? 120000 : 1 << 20);
-    B.ms += performance.now() - t;
-    first = false;
+    step(B, B.target - B.drawn, chunk);
     const now = performance.now();
+    B.ms += now - t;
+    // about 40 ms at a time, so a newer drawing never waits long
+    chunk = Math.min(1 << 20, Math.max(20000, Math.round(chunk * Math.min(4, 40 / (now - t + 0.1)))));
     // Zoomed far in, few points land in view: give up after a time limit, or sooner when none do.
     if (B.drawn < B.target && (now - t0 > B.limitMs || (B.drawn === 0 && B.moves >= B.emptyMoves))) B.capped = true;
     const done = B.drawn >= B.target || B.stuck || B.capped;
-    // The first frame waits until there is something to see, so the stretched preview
-    // of a zoomed view is not swapped for a nearly empty one.
-    const due = posted ? now - lastPost > 160 : B.drawn >= Math.min(100000, B.target) || now - t0 > 400;
+    // The first frame waits until there is something to see. While the plot has the same
+    // fractal already (stretched to a new view, or with other points), it waits longer, so
+    // that is not swapped for a much emptier one.
+    const due = posted ? now - lastPost > 160 : (!m.hold && B.drawn >= Math.min(100000, B.target)) || now - t0 > 400;
     if (B.quiet) {
       // saving: one image at the end, progress in between
       if (done) { B.running = false; post(B, true); }
@@ -1116,6 +1169,7 @@ async function render(m) {
     await yieldNow();
     if (latest !== id) return;
   }
+  // nothing to draw, or it was all drawn already
   if (B.running) { B.running = false; post(B, true); }
 }
 </script>
@@ -1282,7 +1336,10 @@ const overlay = $("overlay"), octx = overlay.getContext("2d");
 const square = $("square");
 
 let jobView = null;     // view of the drawing in progress
+let jobLive = false;    // frames of that drawing are wanted
+let jobFractal = "";    // which fractal it is, apart from the seed and the view
 let shownView = null;   // view of the image on the plot, once one has arrived
+let shownFractal = "";
 let lastMs = null;      // drawing time of the last frame
 let plotPx = 0;         // the plot's width in device pixels, once measured
 
@@ -1340,6 +1397,7 @@ function show(m) {
   if (plot.width !== m.W) { plot.width = plot.height = m.W; }
   ctx.putImageData(new ImageData(new Uint8ClampedArray(m.rgba), m.W, m.W), 0, 0);
   shownView = jobView;
+  shownFractal = jobFractal;
   previewing = false;
   const zoomed = jobView.s < 1;
   const st = $("status");
@@ -1369,12 +1427,20 @@ function jobMessage(s, W, points, view) {
   const V = v.length;
   const verts = new Float64Array(V * 2);
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
+  // Settings that change nothing now are left out, so they do not start a new drawing: a rule
+  // with nothing blocked, a hole of no size, and an angle that leaves the hole as it was.
+  const blocked = [...blockedSet(s, V)].sort((a, b) => a - b), rule = s.rule === "restrict" && blocked.length ? "restrict" : "polygon";
+  const holed = s.hole >= 0 && s.radius > 0, turn = holed && s.hole >= 3 ? +mod(s.turn + s.holeAngle, 360 / s.hole).toFixed(9) : 0;
+  const game = {
+    jump: s.jump, rule, blocked: rule === "restrict" ? blocked : [], nsame: rule === "restrict" ? s.nsame : 1, raw: rule === "restrict" && s.raw,
+    hole: holed ? s.hole : -1, r: holed ? s.radius / 100 * size : 0, turn: turn * Math.PI / 180,
+  };
+  // which fractal it is, and with the seed, size and view, which points are drawn
+  const fractal = JSON.stringify([s.sides, s.mid, s.center, s.turn, { ...game, r: holed ? s.radius : 0 }]);
   return {
-    type: "render", W, verts, points, jump: s.jump,
-    rule: s.rule, r: s.radius / 100 * size, hole: s.hole, turn: (s.turn + s.holeAngle) * Math.PI / 180, blocked: [...blockedSet(s, V)],
-    nsame: s.nsame, raw: s.raw, seed: s.seed, color: s.color,
+    type: "render", W, verts, points, ...game, seed: s.seed, color: s.color,
     colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
-    view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES,
+    view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES, fractal, key: [fractal, W, s.seed, view.x, view.y, view.s].join(),
   };
 }
 
@@ -1386,7 +1452,11 @@ function render() {
   $("status").dataset.state = "running";
   if (previewing) $("status-l").textContent = "Drawing…";
   sizeNext = null;
-  worker.postMessage({ ...jobMessage(state, state.res, state.points, jobView), id: jobId });
+  const job = jobMessage(state, state.res, state.points, jobView);
+  jobLive = true;
+  jobFractal = job.fractal;
+  // the worker carries on with the drawing it has when only the points or colors changed
+  worker.postMessage({ ...job, id: jobId, hold: shownFractal === jobFractal });
   drawOverlay();
 }
 
@@ -1465,12 +1535,17 @@ function syncZoom() {
 }
 
 function startPreview() {
+  // Stop the drawing. That can be one started since the last preview that has no frame yet:
+  // left running, its frame would put its older view back in the middle of a pinch.
+  if (jobLive) {
+    jobLive = false;
+    jobId++;
+    sizeNext = null;
+    worker.postMessage({ type: "stop" });
+  }
   if (previewing) return;
   previewing = true;
-  // stop the drawing and keep what is on screen
-  jobId++;
-  sizeNext = null;
-  worker.postMessage({ type: "stop" });
+  // keep what is on screen
   snapView = shownView;
   if (snapView) {
     snap.width = plot.width; snap.height = plot.height;
@@ -1587,14 +1662,16 @@ function bindZoom() {
 
   // Safari on a Mac sends trackpad pinches as gesture events. On iPhone they come with
   // two pointers too, which the pinch above already handles.
-  let gScale = 1;
-  square.addEventListener("gesturestart", (e) => { e.preventDefault(); gScale = 1; });
+  let gScale = 1, touched = false;
+  square.addEventListener("gesturestart", (e) => { e.preventDefault(); gScale = 1; touched = pointers.size > 0; });
   square.addEventListener("gesturechange", (e) => {
     e.preventDefault();
-    if (pointers.size > 1) return;
-    const [fx, fy] = frac(e);
-    zoomAt(fx, fy, e.scale / gScale);
+    const z = e.scale / gScale;
     gScale = e.scale;
+    // for the rest of a pinch with fingers too, or lifting one would zoom by it all again
+    if (touched || pointers.size) { touched = true; return; }
+    const [fx, fy] = frac(e);
+    zoomAt(fx, fy, z);
   });
   square.addEventListener("gestureend", (e) => e.preventDefault());
 
