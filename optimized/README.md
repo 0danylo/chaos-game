@@ -84,8 +84,9 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
 - **Typing a number:** the picture follows each digit. An unfinished number or one out of range
   waits until Enter is pressed or the box is left. However long it takes, it is one undo step.
-- **Typing on a phone:** the picture is held at the top of the page, except while a number is typed,
-  when it would cover the box. Return or touching a slider closes the keyboard.
+- **Typing on a phone:** the picture is held at the top of the page. While a number is typed it is
+  small, so the box fits between it and the keyboard; on a phone held sideways only the box does.
+  Return or touching a slider closes the keyboard.
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"
   buttons (hover, focus or tap).
 - **Links:** the address follows the settings as they change, so it can be shared or bookmarked,

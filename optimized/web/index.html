@@ -273,9 +273,14 @@ code { font-family: var(--mono); font-size: 12.5px; }
     position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
     padding-block: 10px 8px; border-bottom: 1px solid var(--line);
   }
-  .app.typing .stage { position: static; }
   .plot { flex: none; height: min(calc(100vw - 32px), 52vh); }
   .panel { overflow: visible; padding-right: 0; padding-block: 14px 40px; }
+  /* while a number is typed on a phone (see bindTyping) */
+  .app.typing .stage { top: calc(env(safe-area-inset-top, 0px) + var(--over)); }
+  .app.typing.tight .stage { position: static; }
+  .app.typing .plot { height: min(24vh, calc(var(--seen) * 0.42)); }
+  .app.typing .zoom-reset { display: none; }
+  .app.typing .panel { margin-top: var(--lost); padding-bottom: calc(40px + var(--keys)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -2224,18 +2229,46 @@ function bindUndo() {
 }
 
 // On a phone the keyboard leaves about as much room as the picture takes, which would then cover
-// the box being typed in. So the picture is not held at the top while a number is typed, and
-// comes back with that row just below it.
+// the box being typed in. So while a number is typed the picture is small, at the top of the part
+// of the page that can be seen, and the box is kept below it. Afterwards the picture is back at
+// its full size, with that row just below it.
 function bindTyping() {
   const box = (e) => (matchMedia("(pointer: coarse)").matches && e.target.matches('input[type="number"]') ? e.target : null);
-  const app = document.querySelector(".app"), stage = document.querySelector(".stage");
-  document.addEventListener("focusin", (e) => { if (box(e)) app.classList.add("typing"); });
+  const app = document.querySelector(".app"), stage = document.querySelector(".stage"), seen = window.visualViewport;
+  const px = (name, v) => app.style.setProperty(name, Math.max(0, v) + "px");
+  let full = 0, entered = 0;   // the height of the picture's part of the page before, and when the box was tapped
+  // The keyboard lies over the page, which keeps its size and may be moved up under it: `seen` is
+  // the part left in view.
+  const fit = () => {
+    const b = document.activeElement;
+    if (!app.classList.contains("typing") || !b.matches('input[type="number"]')) return;
+    px("--seen", seen.height);
+    px("--over", seen.offsetTop);
+    px("--keys", document.documentElement.clientHeight - seen.height);   // room to scroll the last rows up
+    app.classList.toggle("tight", seen.height < 200);   // no room for both, as on a phone held sideways
+    px("--lost", full - stage.getBoundingClientRect().height);   // the rows stay where they were
+    if (performance.now() - entered > 1000 || getComputedStyle(stage).position !== "sticky") return;
+    const r = b.closest(".line").getBoundingClientRect();
+    const above = r.top - stage.getBoundingClientRect().bottom - 8, below = r.bottom + 8 - seen.offsetTop - seen.height;
+    if (above < 0) scrollBy(0, above);
+    else if (below > 0) scrollBy(0, Math.min(above, below));
+  };
+  if (seen) for (const k of ["resize", "scroll"]) seen.addEventListener(k, fit);
+  document.addEventListener("focusin", (e) => {
+    if (!seen || !box(e)) return;
+    if (!app.classList.contains("typing")) full = stage.getBoundingClientRect().height;
+    app.classList.add("typing");
+    entered = performance.now();
+    fit();
+    // Safari scrolls to the box by itself, and can report the wrong place at first
+    for (const ms of [100, 400, 800]) setTimeout(fit, ms);
+  });
   document.addEventListener("focusout", (e) => {
     const b = box(e);
     // after the tap that ended it, so that nothing moves from under the finger
     if (b) setTimeout(() => {
       if (document.activeElement.matches('input[type="number"]')) return;   // on to the next box
-      app.classList.remove("typing");
+      app.classList.remove("typing", "tight");
       const under = b.closest(".line").getBoundingClientRect().top - stage.getBoundingClientRect().bottom - 8;
       if (getComputedStyle(stage).position === "sticky" && under < 0) scrollBy(0, under);
     });
