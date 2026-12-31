@@ -75,6 +75,11 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   x1,000,000,000. While the view
   moves, the last picture is stretched; when it stops, the fractal is drawn again with only the
   points that land in view.
+- **Rotation:** a slider, typed degrees (clockwise), or twisting two fingers, which starts after
+  15 degrees so that a plain pinch does not turn the picture. It turns about the middle of the
+  view and keeps the zoom. At full view a turned triangle or square is drawn smaller, so it still
+  fits. It is part of the view: Reset view and undo cover it. Turning does not change the
+  brightness: the drawing takes over the brightness level of the one before it.
 - **Save:** PNG at 2000, 4000 or 6000 px of whatever is in view, with the points scaled up so it
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"
@@ -86,11 +91,11 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   6, 8 sides; `rule=circle` means Any vertex with a circle unless `hole` says otherwise), `holeangle`
   (degrees clockwise),
   `blocked` (signed steps, like `1,-1`), `nsame`, `raw` (0 or 1), `seed`, the view `x`, `y`, `s`
-  (0 to 1 across the picture), `turn` (degrees clockwise; the whole layout turns about the
-  middle and shrinks to fit), and for drawing `points`, `res` (200 to 3000), `color` (white or
+  (0 to 1 across the picture, with every turned shape shrunk as much as a square), `turn` (degrees
+  clockwise), and for drawing `points`, `res` (200 to 3000), `color` (white or
   vertex), `scale` (linear, log or original), `exposure` (0.25 to 6) and `labels` (0 or 1).
   Anything left out or unreadable keeps its usual value. The address the page writes has the
-  shape and the seed, and drawing settings only when changed; it leaves out the view.
+  shape and the seed, and drawing settings only when changed; of the view it has only the rotation.
 
 The drawing runs in a background thread, shows a quick preview first, and then fills in the rest.
 In my tests, 2 million points took about 0.12 seconds.

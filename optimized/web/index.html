@@ -393,6 +393,11 @@ code { font-family: var(--mono); font-size: 12.5px; }
         <input type="range" id="exposure" min="0.25" max="6" step="0.05">
         <span class="readout" id="exposure-out"></span>
       </div>
+      <div class="line">
+        <label for="turn">Rotation</label>
+        <input type="range" id="turn-r" min="-180" max="180" step="1" aria-label="Rotation, degrees clockwise">
+        <input type="number" id="turn" min="-180" max="180" step="1" aria-label="Rotation, degrees clockwise">
+      </div>
       <div class="line seed">
         <label for="seed">Seed</label>
         <input type="number" id="seed" min="0" step="1">
@@ -419,7 +424,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
       <div class="square" id="square" tabindex="0" role="group" aria-label="Fractal view. Plus and minus zoom, arrow keys move, 0 resets.">
         <canvas id="plot" aria-label="Fractal"></canvas>
         <canvas id="overlay" aria-hidden="true"></canvas>
-        <button class="zoom-reset" id="zoom-reset" type="button" hidden>Reset zoom</button>
+        <button class="zoom-reset" id="zoom-reset" type="button" hidden>Reset view</button>
       </div>
     </div>
     <div class="status" id="status" data-state="idle"><span id="status-l">Starting</span><span id="status-r"></span></div>
@@ -496,7 +501,7 @@ function setup(m) {
   for (const d of m.blocked) forb[d] = 1;
   const n = Math.max(1, m.nsame | 0);
   Object.assign(buf, {
-    id: m.id, key: m.key, color: m.color === "vertex", running: true, drawn: 0, moves: 0, tries: 0, ms: 0, stuck: false, capped: false, thin: null,
+    id: m.id, key: m.key, tone: m.tone, disc: m.disc, color: m.color === "vertex", running: true, drawn: 0, moves: 0, tries: 0, ms: 0, stuck: false, capped: false, thin: null,
     limitMs: m.limitMs, emptyMoves: m.emptyMoves, quiet: !!m.quiet,
     // the view, as the top-left corner and a scale from canvas units to output pixels
     x0: m.view.x * W, y0: m.view.y * W, scale: 1 / m.view.s,
@@ -1020,15 +1025,38 @@ function pointsAsked(B) {
   return count;
 }
 
+// The fullest pixel sets the brightness, and which one that is changes with the angle. So that
+// turning a picture does not change its brightness, drawings that differ only by the angle
+// (the same `tone`) all take the ratio of the fullest pixel to the average from the first one.
+// The average is over a disc, which holds the same part of the fractal at every angle.
+let tone = { id: 0, ratio: 0 };
+function discMean(count, W, r) {
+  let sum = 0, n = 0;
+  for (let y = 0; y < W; y++) {
+    const dy = y + 0.5 - W / 2, h = r * r - dy * dy;
+    if (h <= 0) continue;
+    const a = Math.max(0, Math.ceil(W / 2 - Math.sqrt(h) - 0.5)), b = Math.min(W, Math.floor(W / 2 + Math.sqrt(h) + 0.5));
+    for (let i = y * W + a; i < y * W + b; i++) sum += count[i];
+    n += b - a;
+  }
+  return n ? sum / n : 0;
+}
+
 function paint(B) {
   const { W, tint, count: all } = B, count = pointsAsked(B);
   const px = W * W;
   const out = new Uint8ClampedArray(px * 4);
-  let max = 0;
-  for (let i = 0; i < px; i++) if (count[i] > max) max = count[i];
+  let top = 0;
+  for (let i = 0; i < px; i++) if (count[i] > top) top = count[i];
+  let max = top;
+  if (B.tone && top) {
+    const mean = discMean(count, W, B.disc);
+    if (tone.id === B.tone) max = mean * tone.ratio || top;
+    else if (!B.running) tone = { id: B.tone, ratio: mean ? top / mean : 0 };
+  }
   const e = disp.exposure;
   const mode = disp.scale;
-  const lutN = Math.min(max, 1 << 16) + 1;
+  const lutN = Math.min(top, 1 << 16) + 1;
   const lut = new Float32Array(lutN);
   const bright = (cnt) => {
     if (max === 0) return 0;
@@ -1132,6 +1160,7 @@ async function render(m) {
   if (buf && m.key && buf.key === m.key && (buf.tint || m.color !== "vertex")) {
     // the same picture, with more or fewer points or in other colors: carry on from there
     buf.id = id;
+    buf.tone = m.tone;
     buf.color = m.color === "vertex";
     if (m.points > buf.target) buf.capped = false;
     buf.target = m.points;
@@ -1203,7 +1232,7 @@ const PRESETS = [
 // Blocked steps are stored signed (-1 = the vertex before) so they keep their meaning when the vertex count changes.
 function presetState(p) {
   const [fn, ...a] = p;
-  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: -1, holeAngle: 0, blocked: [], nsame: 1, raw: false, turn: 0 };
+  const s = { rule: "polygon", sides: 4, mid: false, center: false, jump: 2, radius: 10.5, hole: -1, holeAngle: 0, blocked: [], nsame: 1, raw: false };
   switch (fn) {
     case "nflake": Object.assign(s, { sides: a[0], jump: a[1] }); break;
     case "carpet": Object.assign(s, { sides: 4, mid: true, jump: a[0] }); break;
@@ -1220,8 +1249,9 @@ function presetState(p) {
 }
 
 const $ = (id) => document.getElementById(id);
-// The view is the part of the canvas on screen, in canvas units (0 to 1): top-left corner and side length.
-const FULL = { x: 0, y: 0, s: 1 };
+// The view is the part of the canvas on screen, in canvas units (0 to 1): top-left corner and side
+// length, and how far the shape on the canvas is turned about the middle, in degrees clockwise.
+const FULL = { x: 0, y: 0, s: 1, turn: 0 };
 const MIN_S = 1e-9;          // deepest zoom, ×1,000,000,000
 const LIMIT_MS = 60000;      // a zoomed-in drawing stops after this long even if short of its points
 const EMPTY_MOVES = 1e8;     // or after this many moves if not one point has landed in view
@@ -1233,7 +1263,17 @@ const state = Object.assign(presetState(PRESETS[START]), {
 });
 
 // ---------- geometry ----------
-function vertices(s, W) {
+// A turned shape is drawn this much smaller, so that it still fits the canvas. With 5 or more
+// sides the vertices are on a circle, which fits at any angle.
+function fitOf(sides, turn) {
+  if (!turn || sides > 4) return 1;
+  const t = turn * Math.PI / 180, c = Math.cos(t), n = Math.sin(t);
+  if (sides === 4) return 1 / (Math.abs(c) + Math.abs(n));
+  const { v } = vertices({ sides }, 1000);
+  return Math.min(1, 475 / Math.max(...v.flatMap(([x, y]) => [Math.abs((x - 500) * c - (y - 500) * n), Math.abs((x - 500) * n + (y - 500) * c)])));
+}
+
+function vertices(s, W, turn = 0) {
   // Same layout as get_reg_poly_vertices in the Python version, scaled to W.
   const bd = Math.round(W * 0.025), size = W - 2 * bd, n = s.sides;
   let v = [];
@@ -1260,10 +1300,9 @@ function vertices(s, W) {
     const cy = v.reduce((t, p) => t + p[1], 0) / v.length;
     v.push([cx, cy]);
   }
-  // A link from the home page can turn the whole layout about the middle (clockwise, in
-  // degrees), shrunk so the turned square still fits. The avoided center turns with it.
-  if (s.turn) {
-    const t = s.turn * Math.PI / 180, c = W / 2, k = 1 / (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
+  // The avoided center turns with it.
+  if (turn) {
+    const t = turn * Math.PI / 180, c = W / 2, k = fitOf(s.sides, turn);
     v = v.map(([x, y]) => [c + k * ((x - c) * Math.cos(t) - (y - c) * Math.sin(t)), c + k * ((x - c) * Math.sin(t) + (y - c) * Math.cos(t))]);
     return { v, size: size * k };
   }
@@ -1338,6 +1377,7 @@ const square = $("square");
 let jobView = null;     // view of the drawing in progress
 let jobLive = false;    // frames of that drawing are wanted
 let jobFractal = "";    // which fractal it is, apart from the seed and the view
+let toneKey = "", toneId = 0;   // drawings with the same toneId are equally bright
 let shownView = null;   // view of the image on the plot, once one has arrived
 let shownFractal = "";
 let lastMs = null;      // drawing time of the last frame
@@ -1423,40 +1463,52 @@ const displayParams = () => ({ scale: state.scale, exposure: state.exposure });
 
 // The message that asks a worker to draw settings `s` at W x W pixels.
 function jobMessage(s, W, points, view) {
-  const { v, size } = vertices(s, W);
+  const { v, size } = vertices(s, W, view.turn);
   const V = v.length;
   const verts = new Float64Array(V * 2);
   v.forEach((p, i) => { verts[2 * i] = p[0]; verts[2 * i + 1] = p[1]; });
   // Settings that change nothing now are left out, so they do not start a new drawing: a rule
   // with nothing blocked, a hole of no size, and an angle that leaves the hole as it was.
   const blocked = [...blockedSet(s, V)].sort((a, b) => a - b), rule = s.rule === "restrict" && blocked.length ? "restrict" : "polygon";
-  const holed = s.hole >= 0 && s.radius > 0, turn = holed && s.hole >= 3 ? +mod(s.turn + s.holeAngle, 360 / s.hole).toFixed(9) : 0;
+  const holed = s.hole >= 0 && s.radius > 0, holeTurn = (t) => (holed && s.hole >= 3 ? +mod(t, 360 / s.hole).toFixed(9) : 0);
   const game = {
     jump: s.jump, rule, blocked: rule === "restrict" ? blocked : [], nsame: rule === "restrict" ? s.nsame : 1, raw: rule === "restrict" && s.raw,
-    hole: holed ? s.hole : -1, r: holed ? s.radius / 100 * size : 0, turn: turn * Math.PI / 180,
+    hole: holed ? s.hole : -1, r: holed ? s.radius / 100 * size : 0, turn: holeTurn(view.turn + s.holeAngle) * Math.PI / 180,
   };
   // which fractal it is, and with the seed, size and view, which points are drawn
-  const fractal = JSON.stringify([s.sides, s.mid, s.center, s.turn, { ...game, r: holed ? s.radius : 0 }]);
+  const fractal = JSON.stringify([s.sides, s.mid, s.center, { ...game, r: holed ? s.radius : 0, turn: holeTurn(s.holeAngle) }]);
   return {
     type: "render", W, verts, points, ...game, seed: s.seed, color: s.color,
     colors: vertexColors(V), display: { scale: s.scale, exposure: s.exposure },
-    view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES, fractal, key: [fractal, W, s.seed, view.x, view.y, view.s].join(),
+    view, limitMs: LIMIT_MS, emptyMoves: EMPTY_MOVES, fractal, key: [fractal, W, s.seed, view.x, view.y, view.s, view.turn].join(),
   };
+}
+
+// whether view b is view a turned about its middle
+function isTurnOf(a, b) {
+  if (a.s >= 1 || b.s >= 1) return a.s >= 1 && b.s >= 1;
+  const t = turned(a, b.turn, 0.5, 0.5), near = 1e-4 * b.s;
+  return Math.abs(t.s - b.s) < near && Math.abs(t.x - b.x) < near && Math.abs(t.y - b.y) < near;
 }
 
 function render() {
   clearTimeout(regenTimer);
   regenPending = false;
   jobId++;
-  jobView = { ...state.view };
+  const before = jobView, fit = fitOf(state.sides, state.view.turn);
+  jobView = { ...state.view, fit };
   $("status").dataset.state = "running";
   if (previewing) $("status-l").textContent = "Drawing…";
   sizeNext = null;
   const job = jobMessage(state, state.res, state.points, jobView);
   jobLive = true;
   jobFractal = job.fractal;
+  // a new tone unless this is the last drawing turned about the middle of the view, or the same view
+  const key = [job.fractal, job.W, job.points, job.seed].join();
+  if (key !== toneKey || !isTurnOf(before, jobView)) toneId++;
+  toneKey = key;
   // the worker carries on with the drawing it has when only the points or colors changed
-  worker.postMessage({ ...job, id: jobId, hold: shownFractal === jobFractal });
+  worker.postMessage({ ...job, id: jobId, tone: toneId, disc: job.W / 2 * (jobView.s < 1 ? 1 : fit), hold: shownFractal === jobFractal });
   drawOverlay();
 }
 
@@ -1466,7 +1518,7 @@ function redisplay() {
 
 function drawOverlay() {
   const W = state.res;
-  const { v, size } = vertices(state, W);
+  const { v, size } = vertices(state, W, state.view.turn);
   overlay.width = overlay.height = W;
   octx.clearRect(0, 0, W, W);
   if (!state.labels) return;
@@ -1484,7 +1536,7 @@ function drawOverlay() {
     octx.strokeStyle = "rgba(160, 200, 225, 0.45)";
     octx.lineWidth = Math.max(1, W / 700);
     octx.beginPath();
-    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r, (state.turn + state.holeAngle) * Math.PI / 180);
+    const corners = holeCorners(state.hole, X(W / 2), Y(W / 2), r, (state.view.turn + state.holeAngle) * Math.PI / 180);
     if (corners) { corners.forEach(([px, py], k) => (k ? octx.lineTo(px, py) : octx.moveTo(px, py))); octx.closePath(); }
     else octx.arc(X(W / 2), Y(W / 2), r, 0, Math.PI * 2);
     octx.stroke();
@@ -1514,12 +1566,13 @@ function drawOverlay() {
 }
 
 // ---------- zoom ----------
-// While the view moves, the last image is stretched to fit it. Once the view has been
+// While the view moves, the last image is stretched and turned to fit it. Once the view has been
 // still for a moment, the fractal is drawn again, plotting only the points in view.
 const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
 let snapView = null;      // view of the image in snap
 let previewing = false;   // the plot shows the stretched image, not a drawing
 let regenTimer = 0, regenPending = false;
+let turnFrom = null;      // the view a drag of the rotation slider started from; the drag is one undo step
 const pointers = new Map();
 
 function zoomLabel(s) {
@@ -1528,9 +1581,11 @@ function zoomLabel(s) {
 }
 
 function syncZoom() {
-  const zoomed = state.view.s < 1;
-  $("zoom-reset").hidden = !zoomed;
-  $("status-r").textContent = [zoomed ? zoomLabel(state.view.s) : "", lastMs == null ? "" : `${Math.round(lastMs)} ms`]
+  const { s, turn } = state.view, zoomed = s < 1;
+  $("zoom-reset").hidden = !zoomed && !turn;
+  $("turn").value = Math.round(turn * 10) / 10;
+  $("turn-r").value = turn;
+  $("status-r").textContent = [zoomed ? zoomLabel(s / fitOf(state.sides, turn)) : "", lastMs == null ? "" : `${Math.round(lastMs)} ms`]
     .filter(Boolean).join(" · ");
 }
 
@@ -1560,50 +1615,78 @@ function drawPreview() {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, W);
   if (!snapView) return;
-  const { x, y, s } = state.view;
+  // The new view as it is on the canvas of the saved image, which may be turned otherwise. The
+  // plot is then turned by the difference, and its corners reach up to 0.21 W past its sides.
+  const now = state.view, fit = fitOf(state.sides, now.turn);
+  const same = now.turn === snapView.turn && fit === snapView.fit, far = same ? 0 : 0.21 * W;
+  const { x, y, s } = same ? now : turned(now, snapView.turn, 0.5, 0.5, fit, snapView.fit);
   // where the whole saved image lands in the new view, then only the part on screen
   const dw = snapView.s / s * W;
   const dx = (snapView.x - x) / s * W, dy = (snapView.y - y) / s * W;
-  const x0 = Math.max(0, dx), y0 = Math.max(0, dy);
-  const x1 = Math.min(W, dx + dw), y1 = Math.min(W, dy + dw);
+  const x0 = Math.max(-far, dx), y0 = Math.max(-far, dy);
+  const x1 = Math.min(W + far, dx + dw), y1 = Math.min(W + far, dy + dw);
   if (x1 <= x0 || y1 <= y0) return;
   const k = snap.width / dw;
   ctx.imageSmoothingEnabled = dw < W;  // sharp pixels when enlarging
+  ctx.save();
+  if (!same) { ctx.translate(W / 2, W / 2); ctx.rotate((now.turn - snapView.turn) * Math.PI / 180); ctx.translate(-W / 2, -W / 2); }
   ctx.drawImage(snap, (x0 - dx) * k, (y0 - dy) * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+  ctx.restore();
 }
 
 function scheduleRegen(delay) {
   clearTimeout(regenTimer);
-  regenTimer = setTimeout(() => { if (!pointers.size) { noteView(); render(); } }, delay);
+  regenTimer = setTimeout(() => { if (!pointers.size) { if (!turnFrom) noteView(); render(); } }, delay);
 }
 
-const clampS = (s) => Math.min(1, Math.max(MIN_S, s));
+const clampS = (s, turn = state.view.turn) => Math.min(1, Math.max(MIN_S * fitOf(state.sides, turn), s));
+
+// The view v with the shape turned to `turn`, keeping the size it is drawn at and the point at
+// (fx, fy), as fractions of the plot, where it is.
+function turned(v, turn, fx, fy, k0 = fitOf(state.sides, v.turn), k1 = fitOf(state.sides, turn)) {
+  const t = (turn - v.turn) * Math.PI / 180, k = k1 / k0, s = v.s * k;
+  const px = v.x + fx * v.s - 0.5, py = v.y + fy * v.s - 0.5;
+  return { s, x: 0.5 + k * (px * Math.cos(t) - py * Math.sin(t)) - fx * s, y: 0.5 + k * (px * Math.sin(t) + py * Math.cos(t)) - fy * s, turn };
+}
+
+// The same for a view on screen: the whole canvas stays the whole canvas, and angles stay
+// between -180 and 180.
+function turnTo(v, turn, fx = 0.5, fy = 0.5) {
+  if (Math.abs(turn) > 180) turn = mod(turn + 180, 360) - 180;
+  return v.s >= 1 ? { ...FULL, turn } : turned(v, turn, fx, fy);
+}
 
 function setView(v) {
-  const s = clampS(v.s);
-  const next = { s, x: Math.min(1 - s, Math.max(0, v.x)), y: Math.min(1 - s, Math.max(0, v.y)) };
+  const s = clampS(v.s, v.turn);
+  const next = { s, x: Math.min(1 - s, Math.max(0, v.x)), y: Math.min(1 - s, Math.max(0, v.y)), turn: v.turn };
   const cur = state.view;
-  if (next.x === cur.x && next.y === cur.y && next.s === cur.s) return;
+  if (sameView(next, cur)) return;
   startPreview();
   state.view = next;
   drawPreview();
   drawOverlay();
   syncZoom();
+  if (next.turn !== cur.turn) writeLink();
   regenPending = true;
   scheduleRegen(300);
 }
 
+// Draws the view now instead of once it has been still for a moment.
+function drawNow() {
+  noteView();
+  if (regenPending) render();
+}
+
 // Zooms by `z` keeping the point at (fx, fy), as fractions of the plot, where it is.
 function zoomAt(fx, fy, z) {
-  const { x, y, s } = state.view;
+  const { x, y, s, turn } = state.view;
   const s2 = clampS(s / z);
-  setView({ s: s2, x: x + fx * (s - s2), y: y + fy * (s - s2) });
+  setView({ s: s2, x: x + fx * (s - s2), y: y + fy * (s - s2), turn });
 }
 
 function resetView() {
   setView(FULL);
-  noteView();
-  if (regenPending) render();
+  drawNow();
 }
 
 function bindZoom() {
@@ -1620,17 +1703,22 @@ function bindZoom() {
     zoomAt(fx, fy, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)));
   }, { passive: false });
 
-  // One pointer pans; two pan and pinch. Each move keeps the canvas point under the
-  // fingers' midpoint under it, and scales by the change in distance between them.
+  // One pointer pans; two pan, pinch and turn. Each move keeps the canvas point under the
+  // fingers' midpoint under it, scales by the change in distance between them, and turns with
+  // the line through them once that has turned by TWIST, so a plain pinch does not turn it.
+  const TWIST = 15;
+  let twist = 0;   // degrees so far
   const info = () => {
     const p = [...pointers.values()].slice(0, 2);
     const cx = p.reduce((t, q) => t + q.x, 0) / p.length, cy = p.reduce((t, q) => t + q.y, 0) / p.length;
-    return { cx, cy, dist: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 };
+    const dx = p.length > 1 ? p[1].x - p[0].x : 0, dy = p.length > 1 ? p[1].y - p[0].y : 0;
+    return { cx, cy, dist: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) * 180 / Math.PI };
   };
   square.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
     try { square.setPointerCapture(e.pointerId); } catch {}
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    twist = 0;
     square.classList.add("dragging");
   });
   square.addEventListener("pointermove", (e) => {
@@ -1639,13 +1727,18 @@ function bindZoom() {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const b = info();
     const r = rect();
-    const { x, y, s } = state.view;
-    const s2 = clampS(a.dist > 0 && b.dist > 0 ? s * a.dist / b.dist : s);
+    const { x, y, s, turn } = state.view, two = a.dist > 0 && b.dist > 0;
+    const s2 = clampS(two ? s * a.dist / b.dist : s);
     const ux = x + (a.cx - r.left) / r.width * s, uy = y + (a.cy - r.top) / r.height * s;
-    setView({ s: s2, x: ux - (b.cx - r.left) / r.width * s2, y: uy - (b.cy - r.top) / r.height * s2 });
+    const fx = (b.cx - r.left) / r.width, fy = (b.cy - r.top) / r.height;
+    const next = { s: s2, x: ux - fx * s2, y: uy - fy * s2, turn };
+    const by = two ? mod(b.angle - a.angle + 180, 360) - 180 : 0, turning = Math.abs(twist) >= TWIST;
+    if (!turning) twist += by;
+    setView(turning && by ? turnTo(next, turn + by, fx, fy) : next);
   });
   const end = (e) => {
     if (!pointers.delete(e.pointerId)) return;
+    twist = 0;
     if (!pointers.size) {
       square.classList.remove("dragging");
       if (regenPending) scheduleRegen(150);
@@ -1690,6 +1783,16 @@ function bindZoom() {
   });
 
   $("zoom-reset").addEventListener("click", resetView);
+
+  // The slider turns the view it started from, so going past an edge and back leaves it as it was.
+  $("turn-r").addEventListener("input", (e) => { turnFrom = turnFrom || state.view; setView(turnTo(turnFrom, +e.target.value)); });
+  // Letting go where the drag began sends no "change", so the pointer is watched as well.
+  for (const k of ["change", "pointerup", "pointercancel", "blur"]) $("turn-r").addEventListener(k, () => { if (turnFrom) { turnFrom = null; drawNow(); } });
+  $("turn").addEventListener("change", (e) => {
+    const x = parseFloat(e.target.value);
+    if (Number.isFinite(x)) { setView(turnTo(state.view, x)); drawNow(); }
+    syncZoom();
+  });
 }
 
 // ---------- "?" tips ----------
@@ -1989,7 +2092,7 @@ function undoSnap() {
   return { s: JSON.parse(JSON.stringify(rest)), view: { ...view } };
 }
 const changedKeys = (a, b) => Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-const sameView = (a, b) => a.x === b.x && a.y === b.y && a.s === b.s;
+const sameView = (a, b) => a.x === b.x && a.y === b.y && a.s === b.s && a.turn === b.turn;
 
 function pushStep(after, sig, merge) {
   const H = undoLog, t = performance.now(), top = H.past[H.past.length - 1];
@@ -2149,7 +2252,7 @@ function writeLink() {
     q.set("jump", s.jump);
     if (s.mid) q.set("mid", 1);
     if (s.center) q.set("center", 1);
-    if (s.turn) q.set("turn", s.turn);
+    if (s.view.turn) q.set("turn", +s.view.turn.toFixed(2));
     q.set("rule", s.rule);
     if (s.rule === "restrict") {
       q.set("blocked", s.blocked.join(","));
@@ -2187,7 +2290,7 @@ function readLink() {
     sides: num("sides", 3, 12, true), mid: flag("mid"), center: flag("center"),
     jump: num("jump", 1.01, 10), radius: num("radius", 0, 100), holeAngle: num("holeangle", -180, 180),
     hole: [-1, 0, 3, 4, 5, 6, 8].includes(num("hole", -1, 8, true)) ? num("hole", -1, 8, true) : q.get("rule") === "circle" ? 0 : undefined,
-    nsame: num("nsame", 1, 20, true), raw: flag("raw"), turn: num("turn", -360, 360), seed: num("seed", 0, 2 ** 32, true),
+    nsame: num("nsame", 1, 20, true), raw: flag("raw"), seed: num("seed", 0, 2 ** 32, true),
   };
   if (q.has("blocked")) {
     const list = q.get("blocked").split(",").filter((x) => x.trim() !== "").map(Number);
@@ -2204,14 +2307,20 @@ function readLink() {
     exposure: num("exposure", 0.25, 6), labels: flag("labels"),
   };
   for (const k in draw) if (draw[k] !== undefined) state[k] = draw[k];
-  if (Object.keys(set).length) {
-    Object.assign(state, base, set, { example: null });
+  const turn = num("turn", -360, 360);
+  if (Object.keys(set).length || turn !== undefined) {
+    if (Object.keys(set).length) Object.assign(state, base, set, { example: null });
     // the name of an example whose settings these are
     const keys = Object.keys(base), same = (a, b) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
     const i = PRESETS.findIndex((p) => same(presetState(p), state));
     if (i >= 0) state.example = i;
+    state.view = turnTo(FULL, turn || 0);
+    // The home page fits every shape as if it were a square, so its views are resized to match.
     const x = num("x", 0, 1), y = num("y", 0, 1), sz = num("s", MIN_S, 1);
-    if (sz !== undefined && sz < 1) state.view = { x: Math.min(x || 0, 1 - sz), y: Math.min(y || 0, 1 - sz), s: sz };
+    if (sz !== undefined && sz < 1) {
+      const to = state.view.turn, v = turned({ x: x || 0, y: y || 0, s: sz, turn: to }, to, 0.5, 0.5, fitOf(4, to)), s = Math.min(1, v.s);
+      state.view = { s, x: Math.min(1 - s, Math.max(0, v.x)), y: Math.min(1 - s, Math.max(0, v.y)), turn: to };
+    }
   }
   return num("res", RES_MIN, RES_MAX, true);
 }
