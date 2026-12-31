@@ -82,6 +82,8 @@ publishes only that page, plus redirects from its old addresses; nothing else in
   brightness: the drawing takes over the brightness level of the one before it.
 - **Save:** PNG at 2000, 4000 or 6000 px of whatever is in view, with the points scaled up so it
   is as dense as on screen. It is drawn in a separate thread, with progress and a cancel button.
+- **Typing a number:** the picture follows each digit. An unfinished number or one out of range
+  waits until Enter is pressed or the box is left. However long it takes, it is one undo step.
 - **Typing on a phone:** the picture is held at the top of the page, except while a number is typed,
   when it would cover the box. Return or touching a slider closes the keyboard.
 - **Help on hover:** explanations of the rules, the jump and brightness sit behind small "?"

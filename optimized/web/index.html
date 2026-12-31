@@ -1589,7 +1589,7 @@ function zoomLabel(s) {
 function syncZoom() {
   const { s, turn } = state.view, zoomed = s < 1;
   $("zoom-reset").hidden = !zoomed && !turn;
-  $("turn").value = Math.round(turn * 10) / 10;
+  put("turn", Math.round(turn * 10) / 10);
   $("turn-r").value = turn;
   $("status-r").textContent = [zoomed ? zoomLabel(s / fitOf(state.sides, turn)) : "", lastMs == null ? "" : `${Math.round(lastMs)} ms`]
     .filter(Boolean).join(" · ");
@@ -1642,7 +1642,7 @@ function drawPreview() {
 
 function scheduleRegen(delay) {
   clearTimeout(regenTimer);
-  regenTimer = setTimeout(() => { if (!pointers.size) { if (!turnFrom) noteView(); render(); } }, delay);
+  regenTimer = setTimeout(() => { if (!pointers.size) { if (!turnFrom && !(typed && typed.box === $("turn"))) noteView(); render(); } }, delay);
 }
 
 const clampS = (s, turn = state.view.turn) => Math.min(1, Math.max(MIN_S * fitOf(state.sides, turn), s));
@@ -1701,6 +1701,7 @@ function bindZoom() {
 
   square.addEventListener("wheel", (e) => {
     e.preventDefault();
+    endTyping();
     let dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 16;
     else if (e.deltaMode === 2) dy *= rect().height;
@@ -1722,6 +1723,7 @@ function bindZoom() {
   };
   square.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    endTyping();
     try { square.setPointerCapture(e.pointerId); } catch {}
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     twist = 0;
@@ -1794,11 +1796,13 @@ function bindZoom() {
   $("turn-r").addEventListener("input", (e) => { turnFrom = turnFrom || state.view; setView(turnTo(turnFrom, +e.target.value)); });
   // Letting go where the drag began sends no "change", so the pointer is watched as well.
   for (const k of ["change", "pointerup", "pointercancel", "blur"]) $("turn-r").addEventListener(k, () => { if (turnFrom) { turnFrom = null; drawNow(); } });
-  $("turn").addEventListener("change", (e) => {
-    const x = parseFloat(e.target.value);
-    if (Number.isFinite(x)) { setView(turnTo(state.view, x)); drawNow(); }
-    syncZoom();
-  });
+  // Typed degrees turn the view there was before the first digit, unless it has moved since.
+  let from = null, to = null;
+  bindNumber("turn", parseFloat, -Infinity, Infinity, (x) => {
+    if (state.view !== to) from = state.view;
+    setView(turnTo(from, x));
+    to = state.view;
+  }, drawNow);
 }
 
 // ---------- "?" tips ----------
@@ -1910,17 +1914,17 @@ function buildOffsets() {
 
 function syncUI() {
   for (const r of document.querySelectorAll('input[name="rule"]')) r.checked = r.value === state.rule;
-  $("sides").value = $("sides-r").value = state.sides;
+  put("sides", $("sides-r").value = state.sides);
   $("mid").checked = state.mid;
   $("center").checked = state.center;
-  $("jump").value = fmtJump(state.jump);
+  put("jump", fmtJump(state.jump));
   fitJump();
   $("jump-r").value = state.jump;
   $("jump-info").dataset.tip = `Each step moves 1/${fmtJump(state.jump)} (${fmtPct(1 / state.jump)}) of the way to the picked vertex.`;
-  $("radius").value = $("radius-r").value = state.radius;
+  put("radius", $("radius-r").value = state.radius);
   $("hole").value = state.hole;
-  $("hole-angle").value = state.holeAngle;
-  $("nsame").value = $("nsame-r").value = state.nsame;
+  put("hole-angle", state.holeAngle);
+  put("nsame", $("nsame-r").value = state.nsame);
   $("raw").checked = state.raw;
   $("points").value = state.points;
   $("res").value = state.res;
@@ -1929,7 +1933,7 @@ function syncUI() {
   $("scale").value = state.scale;
   $("exposure").value = state.exposure;
   $("exposure-out").textContent = `×${state.exposure.toFixed(2)}`;
-  $("seed").value = state.seed;
+  put("seed", state.seed);
   $("labels").checked = state.labels;
   $("hole-params").hidden = state.hole < 0;
   // the angle box only for polygons; otherwise the menu takes its place
@@ -2077,15 +2081,56 @@ function save() {
   w.postMessage({ ...jobMessage(state, W, points, view), id: 1, quiet: true, limitMs: 120000 });
 }
 
-function bindPair(rangeId, numId, key, parse, lo, hi) {
-  const set = (val) => {
-    const x = parse(val);
-    if (!Number.isFinite(x)) return;
-    state[key] = Math.min(hi, Math.max(lo, x));
-    changed(true);
+// ---------- number boxes ----------
+// The picture follows a number while it is typed. One that is unfinished or out of range waits
+// until the box is left or Enter is pressed; then the box shows the setting as it is used.
+let typed = null;         // the box being typed in, as { box, end }; all of it is one undo step
+let fromBox = false;      // its number is being used right now
+let typedStep = false;    // the last undo step came from it
+
+// Shows a setting in its box. The one being typed in is left alone, unless its setting was
+// changed some other way.
+function put(id, v) {
+  const box = $(id), own = typed && typed.box === box;
+  if (!own || (!fromBox && box.shown !== v)) {
+    box.value = v;
+    if (own) typed = null;
+  }
+  box.shown = v;
+}
+
+function endTyping() {
+  if (typed) typed.end();
+}
+
+function bindNumber(id, parse, lo, hi, use, done) {
+  const box = $(id);
+  const go = (x) => { fromBox = true; try { use(x); } finally { fromBox = false; } };
+  const end = () => {
+    const x = parse(box.value);
+    if (Number.isFinite(x)) go(Math.min(hi, Math.max(lo, x)));
+    typed = null;
+    typedStep = false;
+    box.value = box.shown;
+    fitJump();
+    if (done) done();
   };
-  $(rangeId).addEventListener("input", (e) => set(e.target.value));
-  $(numId).addEventListener("change", (e) => set(e.target.value));
+  box.addEventListener("input", () => {
+    if (!typed || typed.box !== box) { typed = { box, end }; typedStep = false; }
+    const x = parse(box.value);
+    if (x >= lo && x <= hi) go(x);
+  });
+  for (const k of ["change", "blur"]) box.addEventListener(k, () => { if (typed && typed.box === box) end(); });
+}
+
+const toInt = (v) => parseInt(v, 10);
+// sets state[key], and draws only if that changes it
+const setter = (key, shapeChange) => (x) => { if (x !== state[key]) { state[key] = x; changed(shapeChange); } };
+
+function bindPair(rangeId, numId, key, parse, lo, hi) {
+  const set = setter(key, true);
+  $(rangeId).addEventListener("input", (e) => set(parse(e.target.value)));
+  bindNumber(numId, parse, lo, hi, set);
 }
 
 // ---------- undo ----------
@@ -2104,7 +2149,8 @@ function pushStep(after, sig, merge) {
   const H = undoLog, t = performance.now(), top = H.past[H.past.length - 1];
   if (top && sig && sig === H.sig && t - H.at < merge) {
     top.after = after;
-    if (!changedKeys(top.before.s, after.s).length && sameView(top.before.view, after.view)) H.past.pop();
+    // nothing left of that step: the next change is a new one
+    if (!changedKeys(top.before.s, after.s).length && sameView(top.before.view, after.view)) { H.past.pop(); sig = ""; }
   } else {
     H.past.push({ before: H.last, after });
     if (H.past.length > 300) H.past.shift();
@@ -2129,7 +2175,8 @@ function noteChange(viewBefore = state.view) {
   if (!keys.length && sameView(H.last.view, now.view)) return;
   // an example's own reset of the view is one step with it
   const moved = !sameView(H.last.view, now.view);
-  pushStep(now, moved ? "" : keys.filter((k) => k !== "example").sort().join(), 1000);
+  pushStep(now, moved ? "" : keys.filter((k) => k !== "example").sort().join(), typedStep ? Infinity : 1000);
+  typedStep = fromBox;
 }
 
 function restore(target, step) {
@@ -2166,14 +2213,11 @@ function redo() {
 }
 
 function bindUndo() {
-  // A number box being typed in keeps its own undo until the number is entered.
-  const typing = new Set();
-  document.addEventListener("input", (e) => { if (e.target.type === "number") typing.add(e.target); });
-  document.addEventListener("change", (e) => typing.delete(e.target));
+  // A number box being typed in keeps its own undo until it is left or Enter is pressed.
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase(), back = k === "z" && !e.shiftKey, ahead = (k === "z" && e.shiftKey) || (k === "y" && !e.shiftKey);
-    if ((!back && !ahead) || typing.has(document.activeElement)) return;
+    if ((!back && !ahead) || typed) return;
     e.preventDefault();
     if (back) undo(); else redo();
   });
@@ -2207,19 +2251,19 @@ function init() {
   for (const r of document.querySelectorAll('input[name="rule"]')) {
     r.addEventListener("change", () => { state.rule = r.value; changed(true); });
   }
-  bindPair("sides-r", "sides", "sides", (v) => parseInt(v, 10), 3, 12);
+  bindPair("sides-r", "sides", "sides", toInt, 3, 12);
   bindPair("jump-r", "jump", "jump", parseFloat, 1.01, 10);
   $("jump").addEventListener("input", fitJump);
   bindPair("radius-r", "radius", "radius", parseFloat, 0, 100);
-  $("hole-angle").addEventListener("change", (e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) { state.holeAngle = Math.min(180, Math.max(-180, x)); changed(true); } });
-  bindPair("nsame-r", "nsame", "nsame", (v) => parseInt(v, 10), 1, 20);
+  bindNumber("hole-angle", parseFloat, -180, 180, setter("holeAngle", true));
+  bindPair("nsame-r", "nsame", "nsame", toInt, 1, 20);
   $("mid").addEventListener("change", (e) => { state.mid = e.target.checked; changed(true); });
   $("center").addEventListener("change", (e) => { state.center = e.target.checked; changed(true); });
   $("raw").addEventListener("change", (e) => { state.raw = e.target.checked; changed(true); });
   $("hole").addEventListener("change", (e) => { state.hole = +e.target.value; changed(true); });
 
   $("points").addEventListener("change", (e) => { state.points = +e.target.value; changed(false); });
-  $("seed").addEventListener("change", (e) => { const x = parseInt(e.target.value, 10); if (Number.isFinite(x)) { state.seed = Math.max(0, x); changed(false); } else syncUI(); });
+  bindNumber("seed", toInt, 0, Infinity, setter("seed", false));
   $("reseed").addEventListener("click", () => { state.seed = Math.floor(Math.random() * 1e6); changed(false); });
   $("res").addEventListener("change", (e) => { state.res = +e.target.value; changed(false); });
   $("color").addEventListener("change", (e) => { state.color = e.target.value; changed(false); });
