@@ -256,6 +256,11 @@ code { font-family: var(--mono); font-size: 12.5px; }
 }
 .save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 
+/* Safari on a phone zooms in on a box with text smaller than 16 px */
+@media (pointer: coarse) {
+  input[type="number"], select { font-size: 16px; }
+  .line { grid-template-columns: 110px minmax(0, 1fr) 82px; }
+}
 @media (max-width: 760px) {
   html, body { height: auto; }
   .app { display: flex; flex-direction: column; gap: 0; height: auto; }
@@ -268,6 +273,7 @@ code { font-family: var(--mono); font-size: 12.5px; }
     position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg);
     padding-block: 10px 8px; border-bottom: 1px solid var(--line);
   }
+  .app.typing .stage { position: static; }
   .plot { flex: none; height: min(calc(100vw - 32px), 52vh); }
   .panel { overflow: visible; padding-right: 0; padding-block: 14px 40px; }
 }
@@ -2173,6 +2179,28 @@ function bindUndo() {
   });
 }
 
+// On a phone the keyboard leaves about as much room as the picture takes, which would then cover
+// the box being typed in. So the picture is not held at the top while a number is typed, and
+// comes back with that row just below it.
+function bindTyping() {
+  const box = (e) => (matchMedia("(pointer: coarse)").matches && e.target.matches('input[type="number"]') ? e.target : null);
+  const app = document.querySelector(".app"), stage = document.querySelector(".stage");
+  document.addEventListener("focusin", (e) => { if (box(e)) app.classList.add("typing"); });
+  document.addEventListener("focusout", (e) => {
+    const b = box(e);
+    // after the tap that ended it, so that nothing moves from under the finger
+    if (b) setTimeout(() => {
+      if (document.activeElement.matches('input[type="number"]')) return;   // on to the next box
+      app.classList.remove("typing");
+      const under = b.closest(".line").getBoundingClientRect().top - stage.getBoundingClientRect().bottom - 8;
+      if (getComputedStyle(stage).position === "sticky" && under < 0) scrollBy(0, under);
+    });
+  });
+  // the keyboard's return key and a touch on a slider both close the keyboard
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && box(e)) e.target.blur(); });
+  document.addEventListener("pointerdown", (e) => { if (app.classList.contains("typing") && e.target.type === "range") document.activeElement.blur(); });
+}
+
 function init() {
   buildGallery();
 
@@ -2216,6 +2244,7 @@ function init() {
   resOptions(readLink());
   undoLog.last = undoSnap();
   bindUndo();
+  bindTyping();
   bindZoom();
   bindTips();
   watchPlotSize();
